@@ -5,6 +5,8 @@ horda-herdr is a script on a *VM host*, or *host* for short, that lets a phone w
 phone it is one herdr-core; behind it are the herdr-cores of the VMs, which it reaches through
 [Horda's Gateway](https://github.com/mvysny/horda-gateway).
 
+So Herdr Mobile has many VMs with no ssh tunnel or port to set up for any of them, also while your computer sleeps.
+
 ```
 phone ──ssh as horda-herdr, the phone's key──▶ sshd on the host
                                                 └─ horda-herdr, for as long as the phone is connected
@@ -64,10 +66,20 @@ sudoedit /etc/ssh/horda_authorized_keys         # the Gateway's list: delete the
 
 The first two alone shut out a phone that is lost.
 
+## Where the terminals come from
+
+The phone shows those that herdr-core keeps in the VMs. Horda isn't needed for that. They are started:
+
+- **In Herdr Mobile,** in the space of a project. horda-herdr finds the projects in each VM and shows those without a
+  terminal as empty spaces, so that the phone knows their folders. Whether the app starts a terminal in an empty space is
+  still to be tried on a real phone; in a space that has one, it does.
+- **In a VM,** with `hc run` or Herdr's own app.
+- **In [Horda](https://github.com/mvysny/horda),** once [its terminals can be herdr-core's](https://github.com/mvysny/horda/pull/34).
+  Today they are tmux's, which the phone doesn't show.
+
 ## What you see
 
-- **Each space has its VM's name before it,** `web: shop`: the terminals of a project, as Horda's groups of tabs
-  have them.
+- **Each space has its VM's name before it,** `web: shop`: the terminals of a project.
 - **Each project in a VM is an empty space,** until it has a terminal: a folder in the home with a `.git` or a build
   tool's file. They come some seconds after the rest. This is on trial.
 - **A new terminal goes to the VM that its folder names,** `/web/home/alice/projects/shop`.
