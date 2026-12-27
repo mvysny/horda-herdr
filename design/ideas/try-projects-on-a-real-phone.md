@@ -6,7 +6,7 @@ host and looks; then it is kept, changed or taken out.
 
 ## Before
 
-- **The review in `before-a-real-host.md` isn't done.** The phone's key opens a shell in every VM of the host, and a VM
+- **What the review in `before-a-real-host.md` found isn't mended.** The phone's key opens a shell in every VM of the host, and a VM
   that misbehaves may slow down or break the phone's connection: only on a host whose VMs are all trusted.
 - Each VM that is to be seen needs herdr-core 0.1.23 or newer, and the host the Gateway.
 - If the host has the program by its old name, `horda-phone`: `sudo ./setup remove` with the `setup` of that version.

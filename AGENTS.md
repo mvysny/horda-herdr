@@ -37,7 +37,19 @@ Every fact lives in exactly one of these; the others link to it.
 - **What a VM says is a stranger's word.** An id, a channel or a layout of one VM's only ever means that VM's: ids get its tag on the way out, and lose it only on the way to the same VM.
 - **It answers a list of methods and refuses the rest,** `FORWARDED` and `ANSWERED`: a new one is a decision, as herdr-core's API also runs commands and reads files. See `D_list_of_methods`.
 - **One VM that is broken, slow or off never holds up the others,** nor the phone.
-- **The log gets names, never values:** a value may be what somebody typed.
+- **The log gets names, never values:** a value may be what somebody typed. Nor what a login asked for, which may hold a secret.
+
+**As a Client of the Gateway.** Copied from the Gateway (`AGENTS.md`, `design/protocol.md` "What a Client should do",
+`design/architecture.md` "What may be lost, and to whom") and from Horda's invariants, which are the originals: when one
+changes there, it changes here. Those that the program doesn't keep yet are in `design/ideas/before-a-real-host.md`.
+
+- **It reaches the host only through the Gateway,** as the user `horda`, with a key of its own and only if the host has the key that `setup` wrote down; neither `~/.ssh` nor ssh's agent is read, and nothing is forwarded, neither to the host nor into a VM.
+- **All its requests share one connection to the Gateway,** as sshd limits the logins at once.
+- **It doesn't come again at once after the Gateway refused its key:** sshd shuts out the address that does, which here is the host's own localhost, for everybody there. Horda waits 60 s.
+- **It speaks the version of the protocol that it knows,** and says so of any other.
+- **What a VM says is checked for its type before it is kept or passed on,** never becomes part of a command, and never ends more than that VM's connection.
+- **Whatever waits for a VM ends:** when the phone hangs up, and by itself after a time. What is kept of a VM's words has a limit.
+- **Its user can change nothing that root runs, reads or writes,** `setup` included: a hole in the program must not become the host's.
 
 ## Module map
 
