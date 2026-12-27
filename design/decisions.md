@@ -44,6 +44,20 @@ short list is less to read. On it is what Herdr Mobile was seen to ask for and w
 (`R_herdr_mobile`), and `terminal.send` and `terminal.keys`, which type as attaching does. A phone that asks for more
 is in the log.
 
+## D_strict_with_vms — Why does one wrong word of a VM's end its connection, rather than be left out or passed on?
+
+All VMs share one program, one stream to the phone and one layout, so what one says may break it for all: a time that
+was text ended the reports, and with them every VM (the review of 2026-12-27). Why not pass it on: the phone reads the
+terminals of all VMs in one answer, and may drop the whole of it for one field. Why not leave out what is wrong: what
+is known of that VM would no longer be what its core has, and each place that uses it would have to cope. So all that is kept
+goes through `parse` and `VM._keep`, which hold it to the schema, and whatever gets past those and fails later ends that
+VM's connection too, which is made anew after a while. The price: a herdr-core that changed the type of a field would
+lose its VM here. Its schema promises not to (`R_protocol`), and a new field passes.
+
+A VM may also send without end, so each thing kept has a limit, nothing is read from a VM while the phone has much to
+read, and each VM has its turn after each frame. The whole program has a limit of memory as well, for what was forgotten:
+without it, the kernel could end a VM to make room.
+
 ## D_layout — Why put herdr-app's layout together here, and write the phone's back into the VMs?
 
 Without a layout document the app makes a space of each folder; with one, it shows nothing that isn't in it

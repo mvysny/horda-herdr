@@ -429,8 +429,9 @@ def test_a_login_that_asks_for_anything_else_is_refused(host: Host) -> None:
 def test_it_ends_with_the_connection(web: VM, connect: Connect) -> None:
     web.run("shop", "build")
     assert connect().close() == 0
+    time.sleep(0.5)
     left = subprocess.run(
-        ["pgrep", "-f", str(web.folder.parent.parent / "bin/ssh")], check=False, capture_output=True
+        ["pgrep", "-f", f"ssh {web.folder.parent.parent} "], check=False, capture_output=True
     )
     assert left.stdout == b""
     assert web.terminals()["t1"]["state"] == "live"

@@ -6,7 +6,8 @@ import struct
 import subprocess
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any
 
 from host import Host
@@ -59,6 +60,8 @@ class Phone:
         while len(header := self._from.read(9)) == 9:
             channel, kind, size = struct.unpack("<IBI", header)
             payload = self._from.read(size)
+            if len(payload) < size:
+                break
             with self._changed:
                 self._take(channel, kind, payload)
                 self._changed.notify_all()
@@ -85,6 +88,8 @@ class Phone:
                 message = json.loads(line)
                 if message["method"] == "event":
                     self._event(message["params"])
+                elif message["method"] == "missed":
+                    self.terminals = {each["address"]: each for each in message["params"]["terminals"]}
 
     def _event(self, event: dict[str, Any]) -> None:
         self.events.append(event)
@@ -155,6 +160,19 @@ class Phone:
 
     def write(self, spaces: list[dict[str, Any]], version: int) -> None:
         self.call("doc.set", name="herdr-app", value={"spaces": spaces}, version=version)
+
+    @contextlib.contextmanager
+    def reading_nothing(self) -> Iterator[None]:
+        with self._changed:
+            yield
+
+    def memory(self) -> int:
+        """The most that the program ever used, in megabytes."""
+        status = Path(f"/proc/{self._child.pid}/status").read_text()
+        return int(status.partition("VmHWM:")[2].split()[0]) >> 10
+
+    def limits(self) -> str:
+        return Path(f"/proc/{self._child.pid}/limits").read_text()
 
     def close(self) -> int:
         self._to.close()

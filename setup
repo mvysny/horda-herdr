@@ -16,6 +16,8 @@ NAME=horda-herdr
 PROGRAM=/usr/local/bin/horda-herdr
 SSHD=/etc/ssh/sshd_config.d/11-horda-herdr.conf
 KEYS=/etc/ssh/horda_herdr_authorized_keys
+# Root's, but for the folder `run` in it: whatever its user could change there, a later run of this would
+# follow as root.
 STATE=/var/lib/horda-herdr
 GATEWAY=/usr/local/bin/horda-gateway
 CLIENTS=/etc/ssh/horda_authorized_keys
@@ -29,6 +31,16 @@ sshd_unit() {
         if systemctl -q is-active "$each.service"; then echo "$each.service"; return; fi
     done
     die "sshd doesn't run on this host"
+}
+
+# Takes the key of horda-herdr out of the Gateway's list, by its comment: the file with it may be gone.
+forget_key() {
+    [ -e "$CLIENTS" ] || return 0
+    kept=$(mktemp)
+    grep -Ev "^[^ ]+ [^ ]+ $NAME\$" "$CLIENTS" > "$kept" || [ $? -eq 1 ] || die "can't read $CLIENTS"
+    # Into the file as it is, which keeps its owner, its mode and its label.
+    cat "$kept" > "$CLIENTS"
+    rm -f "$kept"
 }
 
 # --- install, log, remove -------------------------------------------------------------------------
@@ -47,12 +59,20 @@ install_it() {
         die "Tailscale's own ssh server is on, and would answer in sshd's place"
     fi
     unit=$(sshd_unit)
+    home=$(getent passwd "$NAME" | cut -d: -f6)
+    [ -z "$home" ] || [ "$home" = "$STATE" ] ||
+        die "this host has a user $NAME already, who isn't this one: their home is $home"
+    if [ -n "$home" ] && id -nG "$NAME" | tr ' ' '\n' | grep -qx libvirt; then
+        die "the user $NAME is in the group libvirt, which is as good as root: take them out of it"
+    fi
 
     say "Installing $PROGRAM"
     install -m 755 "$(dirname "$0")/horda-herdr" "$PROGRAM"
 
     # Before the user, who so never exists without it.
     say "Writing $SSHD, which ties the user $NAME to it"
+    before=
+    if [ -e "$SSHD" ]; then before=$(mktemp); cat "$SSHD" > "$before"; fi
     cat > "$SSHD" <<END
 # Written by the setup of horda-herdr. Its \`setup remove\` deletes it.
 Match User $NAME
@@ -68,7 +88,11 @@ Match User $NAME
   ClientAliveCountMax 4
 END
     chmod 644 "$SSHD"
-    undo() { rm -f "$SSHD"; die "$*; $SSHD is removed again"; }
+    # Back to the one before, which ties a user who is there already.
+    undo() {
+        if [ -n "$before" ]; then cat "$before" > "$SSHD"; rm -f "$before"; else rm -f "$SSHD"; fi
+        die "$*; $SSHD is as it was before"
+    }
     sshd -t || undo "sshd doesn't take the file"
     effective=$(sshd -T -C "user=$NAME,host=localhost,addr=127.0.0.1")
     for want in "ForceCommand $PROGRAM" "AuthorizedKeysFile $KEYS" \
@@ -76,6 +100,7 @@ END
             "TrustedUserCAKeys none" "DisableForwarding yes"; do
         echo "$effective" | grep -Fqix "$want" || undo "sshd's other files keep '$want' from holding"
     done
+    [ -z "$before" ] || rm -f "$before"
     if echo "$effective" | grep -Eqi '^allow(users|groups) '; then
         echo "setup: sshd has AllowUsers or AllowGroups: they have to let $NAME in" >&2
     fi
@@ -87,12 +112,22 @@ END
         # A password that nothing matches, as sshd may refuse a user whose password is locked.
         usermod -p '*' "$NAME"
     fi
-    install -d -m 700 -o "$NAME" -g "$NAME" "$STATE"
+    if [ -e "$STATE" ] && [ "$(stat -c %U "$STATE")" != root ]; then
+        say "Making $STATE and the key in it anew, as its user could change them so far"
+        chown root:root "$STATE"
+        rm -rf "$STATE"
+        forget_key
+    fi
+    install -d -m 750 -o root -g "$NAME" "$STATE"
+    install -d -m 700 -o "$NAME" -g "$NAME" "$STATE/run"
     [ -e "$STATE/id_ed25519" ] || ssh-keygen -q -t ed25519 -N '' -C "$NAME" -f "$STATE/id_ed25519"
+    # ssh takes a key that its group may read from all but the key's owner, who is root.
+    chgrp "$NAME" "$STATE/id_ed25519"
+    chmod 640 "$STATE/id_ed25519"
     for each in /etc/ssh/ssh_host_*_key.pub; do
         echo "localhost $(cut -d' ' -f1,2 "$each")"
     done > "$STATE/known_hosts"
-    chown "$NAME:$NAME" "$STATE"/*
+    chmod 644 "$STATE/id_ed25519.pub" "$STATE/known_hosts"
 
     say "Letting the phone in: $fingerprint"
     printf '%s\n' "$key" > "$KEYS"
@@ -114,14 +149,8 @@ END
 
 remove_it() {
     root
-    if [ -e "$STATE/id_ed25519.pub" ]; then
-        say "Taking its key out of $CLIENTS"
-        kept=$(mktemp)
-        grep -Fvxf "$STATE/id_ed25519.pub" "$CLIENTS" > "$kept" || true
-        # Into the file as it is, which keeps its owner, its mode and its label.
-        cat "$kept" > "$CLIENTS"
-        rm -f "$kept"
-    fi
+    say "Taking its key out of $CLIENTS"
+    forget_key
     say "Deleting the user $NAME, $STATE and the rest"
     # The keys first: with sshd's file gone, the user would no longer be tied to the script.
     rm -f "$KEYS"

@@ -7,12 +7,19 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 HERE = Path(__file__).parent
-SECONDS = {"SETTLE_SECONDS": 3, "LAYOUT_SECONDS": 0.3, "OWN_SECONDS": 2}
+SECONDS = {
+    "SETTLE_SECONDS": 3,
+    "LAYOUT_SECONDS": 0.3,
+    "OWN_SECONDS": 2,
+    "ANSWER_SECONDS": 3,
+    "WRITE_SECONDS": 2,
+}
 """Shorter than the real ones, as every test waits for them."""
 
 
@@ -108,6 +115,10 @@ class VM:
         if script:
             self.program_is("herdr-core", script)
 
+    def core_goes_bad(self, how: str) -> None:
+        """Puts one in the place of its herdr-core that misbehaves in this way of `bad_core.py`."""
+        self.core_is(f"exec /usr/bin/python3 -I '{HERE / 'bad_core.py'}' '{how}'")
+
     def shut_down(self) -> None:
         self._is("off")
         self.stop()
@@ -129,7 +140,7 @@ class Host:
         self.vms: list[VM] = []
         (folder / "bin").mkdir()
         (folder / "vms").mkdir()
-        (folder / "state").mkdir()
+        (folder / "state/run").mkdir(parents=True)
         ssh = folder / "bin/ssh"
         ssh.write_text(f'#!/bin/sh\nexec {HERE / "bin/ssh"} {folder} "$@"\n')
         ssh.chmod(0o755)
@@ -151,6 +162,23 @@ class Host:
         program.write_text(text)
         program.chmod(0o755)
         return program
+
+    def gateway_is(self, **words: Any) -> None:
+        """What the stand-in for ssh does from now on: `refuses` the key, or puts `report` into each report."""
+        (self.folder / "new-gateway").write_text(json.dumps(words))
+        (self.folder / "new-gateway").rename(self.folder / "gateway")
+
+    def logins(self) -> int:
+        """How often the program logged in to the Gateway, or tried to."""
+        logins = self.folder / "logins"
+        return len(logins.read_text()) if logins.exists() else 0
+
+    def until_logged(self, what: str, seconds: float = 15) -> None:
+        """`what` is a regular expression."""
+        end = time.monotonic() + seconds
+        while not re.search(what, self.log.read_text()):
+            assert time.monotonic() < end, f"never logged: {what}"
+            time.sleep(0.05)
 
     def vm(self, name: str) -> VM:
         self.vms.append(VM(self.folder / "vms" / name))

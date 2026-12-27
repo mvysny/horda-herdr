@@ -1,15 +1,43 @@
 #!/usr/bin/python3 -I
 """Stands in for ssh to the Gateway of a test host, whose folder is the first argument (`host.py`): the
-request is the last one, and a VM is a folder. It answers `report` and `run`, in the Gateway's words."""
+request is the last one, and a VM is a folder. It answers `report` and `run`, in the Gateway's words. The
+one with `-M` logs in, and the others go through its connection or fail, as with the real one."""
 
+import atexit
 import json
 import os
+import select
+import signal
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 host, request = Path(sys.argv[1]), sys.argv[-1]
 assert sys.argv[-2] == "horda@localhost" and "BatchMode=yes" in sys.argv, sys.argv
+assert "SSH_ORIGINAL_COMMAND" not in os.environ, "what the phone sent stays here"
+gateway = host / "gateway"
+socket = Path(sys.argv[sys.argv.index("-S") + 1])
+
+
+def told() -> dict[str, Any]:
+    """See `Host.gateway_is`."""
+    found: dict[str, Any] = json.loads(gateway.read_text()) if gateway.exists() else {}
+    return found
+
+
+if "-M" in sys.argv:
+    assert not socket.exists(), "ssh would listen nowhere"
+    socket.touch()
+    atexit.register(socket.unlink, missing_ok=True)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+if "-M" in sys.argv or "ProxyCommand=false" not in sys.argv and not socket.exists():
+    with open(host / "logins", "a") as file:
+        file.write("x")
+    if told().get("refuses"):
+        sys.exit("horda@localhost: Permission denied (publickey).")
+elif not socket.exists():
+    sys.exit(255)
 vms = {(each / "uuid").read_text(): each for each in (host / "vms").iterdir()}
 verb, _, rest = request.partition(" ")
 if verb == "report":
@@ -17,7 +45,11 @@ if verb == "report":
         states = [
             {"uuid": uuid, "name": vm.name, "state": (vm / "state").read_text()} for uuid, vm in vms.items()
         ]
-        print(json.dumps({"version": 1, "vms": states, "problem": ""}), flush=True)
+        if told().get("refuses"):
+            sys.exit(255)
+        print(
+            json.dumps({"version": 1, "vms": states, "problem": "", **told().get("report", {})}), flush=True
+        )
         time.sleep(0.1)
 assert verb == "run", request
 uuid, _, command = rest.partition(" ")
@@ -25,6 +57,17 @@ vm = vms[uuid]
 if (vm / "state").read_text() != "running":
     print(json.dumps({"error": "VM_NOT_RUNNING", "message": f"{vm.name} is off"}))
     sys.exit(1)
+program = os.getpid()
+if os.fork() == 0:
+    # Ends the program once the connection is gone that it goes through.
+    os.dup2(os.open(os.devnull, os.O_RDWR), 0)
+    os.dup2(0, 1)
+    ended = select.poll()
+    ended.register(os.pidfd_open(program), select.POLLIN)
+    while not ended.poll(50):
+        if not socket.exists():
+            os.kill(program, signal.SIGKILL)
+    os._exit(0)
 print('{"ok": true}', flush=True)
 os.chdir(vm / "home")
 os.execve("/bin/sh", ["sh", "-c", command], json.loads((vm / "environment").read_text()))

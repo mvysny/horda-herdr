@@ -41,13 +41,13 @@ Every fact lives in exactly one of these; the others link to it.
 
 **As a Client of the Gateway.** Copied from the Gateway (`AGENTS.md`, `design/protocol.md` "What a Client should do",
 `design/architecture.md` "What may be lost, and to whom") and from Horda's invariants, which are the originals: when one
-changes there, it changes here. Those that the program doesn't keep yet are in `design/ideas/before-a-real-host.md`.
+changes there, it changes here.
 
 - **It reaches the host only through the Gateway,** as the user `horda`, with a key of its own and only if the host has the key that `setup` wrote down; neither `~/.ssh` nor ssh's agent is read, and nothing is forwarded, neither to the host nor into a VM.
 - **All its requests share one connection to the Gateway,** as sshd limits the logins at once.
 - **It doesn't come again at once after the Gateway refused its key:** sshd shuts out the address that does, which here is the host's own localhost, for everybody there. Horda waits 60 s.
 - **It speaks the version of the protocol that it knows,** and says so of any other.
-- **What a VM says is checked for its type before it is kept or passed on,** never becomes part of a command, and never ends more than that VM's connection.
+- **What a VM says is checked for its type before it is kept or passed on,** never becomes part of a command, and never ends more than that VM's connection. See `D_strict_with_vms`.
 - **Whatever waits for a VM ends:** when the phone hangs up, and by itself after a time. What is kept of a VM's words has a limit.
 - **Its user can change nothing that root runs, reads or writes,** `setup` included: a hole in the program must not become the host's.
 
@@ -55,7 +55,7 @@ changes there, it changes here. Those that the program doesn't keep yet are in `
 
 - `horda-herdr` — the program, one file: `VM`, the connection to one VM's herdr-core, and `Phone`, the one to the phone with all that is put together from the VMs.
 - `setup` — puts it on a host, takes it away, shows its log.
-- `tests/` — what a phone sees, with a real herdr-core for each VM: `host.py`, a host made of folders, and `phone.py`, the phone.
+- `tests/` — what a phone sees, with a real herdr-core for each VM: `host.py`, a host made of folders, and `phone.py`, the phone; `bad_core.py`, a herdr-core that means harm; `test_setup.py`, `setup` itself, on a throwaway computer alone.
 - `trial/` — scripts that go through it as a phone does, on a host with two VMs (`design/testing.md`).
 
 ## Conventions
@@ -65,6 +65,7 @@ changes there, it changes here. Those that the program doesn't keep yet are in `
 - **The words:** a *host* runs the VMs; a *Client* is a program that asks a Gateway, as this one and Horda do; a *core* is a herdr-core.
 - **The formats of Horda's labels are Horda's:** `horda_group` and `horda_program`, see `horda/herdr.py` there. Without them it goes by folders.
 - **What a project is, is Horda's too:** `FIND_PROJECTS` follows `LIST_COMMAND` of `horda/folders.py` there.
+- **Whatever a review or a host finds gets a test that was seen to fail.**
 - **Commit to master when a piece of work is done; push only when asked.**
 
 ## Commands
