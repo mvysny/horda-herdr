@@ -19,7 +19,7 @@ options and the real Gateway do is tried on the host below, and with a real phon
 - **A VM that means harm** has `bad_core.py` in the place of its herdr-core, `VM.core_goes_bad`: a list of what it says
   or does, to which a new one is added first.
 - **`setup` is tested for real,** with the users and the sshd of the computer that it runs on, so only as root and with
-  `HORDA_HERDR_THROWAWAY=yes`, as in CI's container; elsewhere it is skipped. In a VM, which must have no Gateway:
+  `HORDA_HERDR_THROWAWAY=yes`, as in CI's container; elsewhere it is skipped. In a VM, Fedora's or Ubuntu's:
   `sudo env HORDA_HERDR_THROWAWAY=yes python3 -m pytest tests/test_setup.py`.
 - **The program's waits are shorter there:** `SECONDS` in `tests/host.py`.
 - **What it logged** is shown with a test that failed.
@@ -33,8 +33,9 @@ herdr-core 0.1.23 and git projects in both VMs, a `shop` in each. On 2026-12-27:
 - **After it starts, start the VMs too:** `host.sh start phone-pipe web`, then `phone`. Terminals don't survive that;
   `~/.local/bin/herdr-core run --bg --name shop-agent --cwd ~/projects/shop -- ~/.local/bin/stand-in-agent` makes one that
   asks a question, waits for the answer and says so by OSC 7501, as an agent does.
-- **Put this checkout on it:** `tar c horda-herdr setup trial | vm.sh ssh phone-pipe 'tar x -C ~/hh'`, then
-  `sudo ./setup install "$(cat ~/ph.pub)"` in `~/hh` there.
+- **Put this checkout on it:** `tar c horda-herdr setup sshd.conf trial | vm.sh ssh phone-pipe 'tar x -C ~/hh'`, then
+  `sudo ./setup "$(cat ~/ph.pub)"` in `~/hh` there, and the key that it prints to `sudo ~/gw/setup $USER 'KEY'`. The
+  snapshot has an older one, which its own `sudo ./setup remove` takes away first.
 - **`~/as-phone` there logs in through its sshd** with that key, as a phone does: the COMMAND of the scripts below.
 - **A phone reaches it** through a port of the computer that runs all this: `ssh -N -L 0.0.0.0:2201:127.0.0.1:2201`
   from there to where `vm.sh` runs, whose list says the port.

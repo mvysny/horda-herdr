@@ -23,17 +23,45 @@ yet: see `design/ideas/before-a-real-host.md`.
 
 ## Set it up
 
-Herdr Mobile shows its public key. The command that it shows with it isn't for here; on the host:
+Herdr Mobile shows its public key. The command that it shows with it isn't for here. On the host, in a checkout of
+this repository:
 
 ```
-sudo ./setup install 'ssh-ed25519 AAAA… herdr-mobile'
+sudo ./setup 'ssh-ed25519 AAAA… herdr-mobile'
+```
+
+`setup` is short and simple on purpose: read it first, and `sshd.conf`, which it puts into sshd's settings. It copies
+the program, makes the user `horda-herdr` and lets the phone in. At the end it prints that user's own key, which goes
+to the Gateway's setup, in a checkout of the Gateway:
+
+```
+sudo ./setup $USER 'ssh-ed25519 AAAA… horda-herdr'
 ```
 
 In Herdr Mobile, add a machine: the host's address, its ssh port and the user `horda-herdr`. The fingerprint
 that the phone shows has to be one of those that `setup` printed.
 
-`sudo ./setup log` says what the phone asked for, by name, never what was typed. `sudo ./setup remove` takes
-everything away again, and with it the phone's access.
+**An update** is the first command again, in a newer checkout: read what changed, `git diff`, before. With the key of
+another phone, that one takes the place of the first.
+
+**The log** says what the phone asked for, by name, never what was typed:
+
+```
+sudo journalctl -t horda-herdr
+```
+
+**To remove it,** in this order, so that nobody can log in as a user who isn't tied to the program any more:
+
+```
+sudo rm /etc/ssh/horda_herdr_authorized_keys    # the phone's key: it can't log in again
+sudo pkill -u horda-herdr                       # ends its connection
+sudo userdel --remove horda-herdr
+sudo rm /etc/ssh/sshd_config.d/11-horda-herdr.conf /usr/local/bin/horda-herdr
+sudo systemctl reload sshd                      # ssh on Ubuntu
+sudoedit /etc/ssh/horda_authorized_keys         # the Gateway's list: delete the line that ends with horda-herdr
+```
+
+The first two alone shut out a phone that is lost.
 
 ## What you see
 

@@ -8,8 +8,9 @@ host and looks; then it is kept, changed or taken out.
 
 - The phone's key opens a shell in every VM of the host, and what `before-a-real-host.md` has isn't done.
 - Each VM that is to be seen needs herdr-core 0.1.23 or newer, and the host the Gateway.
-- If the host has the program by its old name, `horda-phone`: `sudo ./setup remove` with the `setup` of that version.
-- `sudo ./setup install 'KEY'` from this checkout, with the key that Herdr Mobile shows. The same again puts a newer
+- If the host has an older one, also by its old name, `horda-phone`: `sudo ./setup remove` with the `setup` of that version,
+  up to ed2cf64.
+- `sudo ./setup 'KEY'` from this checkout, with the key that Herdr Mobile shows. The same again puts a newer
   version there.
 - In Herdr Mobile: the host's address, its ssh port, the user `horda-herdr`.
 - For a full picture: one VM with a terminal in one of its projects, and one with projects and no terminal.
@@ -23,7 +24,7 @@ host and looks; then it is kept, changed or taken out.
 4. **"New space":** are the projects' folders offered, also of spaces that the phone took away? (`Q_new_space`)
 5. **Kill the app, and connect again.** Are the folders still known? Do the spaces come and go? (`Q_flicker`)
 6. **With all projects there:** is a terminal that waits for the user still found among them? (`Q_too_many`)
-7. **The log, `sudo ./setup log`:**
+7. **The log, `sudo journalctl -t horda-herdr`:**
    - `web: 12 projects` is what was found. How long after `web: connected` is it? (`Q_search`)
    - `web: the phone took 12 empty spaces away, 0 are left`: it wrote the layout back without them.
    - `web: its projects weren't found`, `a bug`, `refused`: to be looked into.

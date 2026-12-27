@@ -140,7 +140,7 @@ class Host:
         self.vms: list[VM] = []
         (folder / "bin").mkdir()
         (folder / "vms").mkdir()
-        (folder / "state/run").mkdir(parents=True)
+        (folder / "state").mkdir()
         ssh = folder / "bin/ssh"
         ssh.write_text(f'#!/bin/sh\nexec {HERE / "bin/ssh"} {folder} "$@"\n')
         ssh.chmod(0o755)

@@ -22,6 +22,7 @@ import asyncio
 import base64
 import contextlib
 import copy
+import glob
 import hashlib
 import json
 import os
@@ -39,8 +40,7 @@ from typing import Any, TypeGuard
 from uuid import UUID
 
 STATE = "/var/lib/horda-herdr"
-"""The home of `horda-herdr`: its key for the Gateway, and the host's own keys. All of it is root's but the
-folder `run`, for the sockets of ssh."""
+"""The home of `horda-herdr`: its key for the Gateway, and the sockets of ssh."""
 PATH = "/usr/bin:/usr/sbin"
 VERSION = "0.1.23"
 """The herdr-core that this was written after."""
@@ -292,7 +292,7 @@ def digest(*words: str) -> str:
 
 
 def _socket() -> str:
-    return f"{STATE}/run/{os.getpid()}.ssh"
+    return f"{STATE}/{os.getpid()}.ssh"
 
 
 async def ask_gateway(
@@ -300,12 +300,15 @@ async def ask_gateway(
 ) -> Process:
     """The first makes the connection that all others go through, see `Phone._reports`. Where there is none,
     they fail: ssh would log in for each by itself, but for the `ProxyCommand`."""
+    host_keys = " ".join(glob.glob("/etc/ssh/ssh_host_*_key.pub"))
     options = [
         f"IdentityFile={STATE}/id_ed25519",
         "IdentitiesOnly=yes",
         "IdentityAgent=none",
         "PreferredAuthentications=publickey",
-        f"UserKnownHostsFile={STATE}/known_hosts",
+        # The host is this one, so its keys are at hand, and are never kept.
+        f'KnownHostsCommand=/usr/bin/sed "s/^/localhost /" {host_keys}',
+        "UserKnownHostsFile=/dev/null",
         "GlobalKnownHostsFile=/dev/null",
         "StrictHostKeyChecking=yes",
         "UpdateHostKeys=no",

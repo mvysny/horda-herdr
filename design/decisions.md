@@ -36,6 +36,20 @@ of Horda: it has to work while the computer that Horda runs on sleeps.
 Why doesn't Horda connect to it as well: Horda reaches each VM's core through the Gateway already, needs more than
 terminals, and this would no longer be optional. Asked and put off by the owner, 2026-12-27, until this is built.
 
+## D_simple_setup — Why a `setup` that can do so little, rather than one that also removes, repairs and undoes, or none?
+
+It runs as root, so whoever installs this has to read it, and will only if it is short (the owner's call, 2026-12-27). The
+one before was 172 lines, with `install`, `log` and `remove`, a backup of sshd's file and a way from older versions, and
+the worst that the review found was in it: as root it wrote into a home that the program's user could change. Now that
+user has its home, and root leaves it alone, so there is nothing to get wrong there.
+
+Why not commands in the README alone: half of them pasted, or an error overlooked, may leave a user whom sshd doesn't tie
+to the program; the script stops, and lets the phone in last. Why not everything in that user's home, with
+`restrict,command=` before the phone's key and no file of sshd's: a hole in the program could then change the program or add a
+key with a shell, for good. Why doesn't it put its key into the Gateway's list: that file is the Gateway's, whose own setup
+checks what gets in. The price: that is one more command, and where sshd refuses `sshd.conf`, the user has to take the file
+away by hand.
+
 ## D_list_of_methods — Why refuse all methods but a few, when whoever types into a terminal has a shell anyway?
 
 It is no wall between the phone and the VMs. But `machine.*` and `server.*` are about the core that answers, which

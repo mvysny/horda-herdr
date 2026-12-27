@@ -4,6 +4,7 @@ only where HORDA_HERDR_THROWAWAY says that the computer is one to break, as in C
 import grp
 import os
 import pwd
+import re
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
@@ -15,13 +16,12 @@ pytestmark = pytest.mark.skipif(
     reason="takes a throwaway computer, and root",
 )
 
-SETUP = Path(__file__).parent.parent / "setup"
-STATE = Path("/var/lib/horda-herdr")
+HERE = Path(__file__).parent.parent
+HOME = Path("/var/lib/horda-herdr")
+PROGRAM = Path("/usr/local/bin/horda-herdr")
 SSHD = Path("/etc/ssh/sshd_config.d/11-horda-herdr.conf")
+KEYS = Path("/etc/ssh/horda_herdr_authorized_keys")
 OTHERS = Path("/etc/ssh/sshd_config.d/05-others.conf")
-CLIENTS = Path("/etc/ssh/horda_authorized_keys")
-GATEWAY = Path("/usr/local/bin/horda-gateway")
-HORDAS = "ssh-ed25519 AAAAhorda horda@laptop\n"
 
 
 class Setup:
@@ -29,25 +29,39 @@ class Setup:
         subprocess.run(["ssh-keygen", "-A"], check=True, capture_output=True)
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", folder / "phone"], check=True)
         self.key = (folder / "phone.pub").read_text().strip()
-        (folder / "bin").mkdir()
-        systemctl = folder / "bin/systemctl"  # a container has none that works
-        systemctl.write_text("#!/bin/sh\nexit 0\n")
-        systemctl.chmod(0o755)
-        self._path = f"{folder / 'bin'}:/usr/bin:/usr/sbin"
+        self.bin = folder / "bin"
+        self.bin.mkdir()
+        self.program_is("systemctl", "exit 0")  # a container has none that works
 
-    def run(self, *args: str) -> subprocess.CompletedProcess[str]:
-        env = {"PATH": self._path}
-        return subprocess.run([SETUP, *args], env=env, check=False, capture_output=True, text=True)
+    def program_is(self, name: str, script: str) -> None:
+        (self.bin / name).write_text(f"#!/bin/sh\n{script}\n")
+        (self.bin / name).chmod(0o755)
 
-    def install(self) -> None:
-        ran = self.run("install", self.key)
+    def run(self, *args: str, umask: int = 0o022) -> subprocess.CompletedProcess[str]:
+        env = {"PATH": f"{self.bin}:/usr/bin:/usr/sbin"}
+        command = [str(HERE / "setup"), *args]
+        return subprocess.run(command, env=env, check=False, capture_output=True, text=True, umask=umask)
+
+    def install(self, umask: int = 0o022) -> str:
+        ran = self.run(self.key, umask=umask)
         assert ran.returncode == 0, ran.stderr
+        return ran.stdout
+
+    def stops(self, why: str, *args: str) -> None:
+        ran = self.run(*(args or [self.key]))
+        assert ran.returncode != 0 and why in ran.stderr, ran.stderr
 
 
-def holds(what: str) -> bool:
-    asked = ["sshd", "-T", "-C", "user=horda-herdr,host=localhost,addr=127.0.0.1"]
-    ran = subprocess.run(asked, check=True, capture_output=True, text=True)
-    return what.lower() in ran.stdout.lower().splitlines()
+def user_exists() -> bool:
+    try:
+        pwd.getpwnam("horda-herdr")
+    except KeyError:
+        return False
+    return True
+
+
+def nothing_is_there() -> bool:
+    return not (user_exists() or any(each.exists() for each in (HOME, PROGRAM, SSHD, KEYS)))
 
 
 def as_its_user(script: str) -> bool:
@@ -55,109 +69,128 @@ def as_its_user(script: str) -> bool:
     return ran.returncode == 0
 
 
+def remove() -> None:
+    """What README.md says, but for sshd."""
+    text = (HERE / "README.md").read_text()
+    for line in re.findall(r"^sudo (rm|pkill|userdel) (.*?)(?: +#.*)?$", text, re.MULTILINE):
+        subprocess.run([line[0], *line[1].split()], check=False, capture_output=True)
+
+
 @pytest.fixture
 def setup(tmp_path: Path) -> Iterator[Setup]:
-    assert not GATEWAY.exists() and not CLIENTS.exists(), "this computer has a Gateway"
-    GATEWAY.write_text("#!/bin/sh\n")
-    GATEWAY.chmod(0o755)
-    CLIENTS.write_text(HORDAS)
+    assert nothing_is_there(), "this computer has a horda-herdr"
     Path("/run/sshd").mkdir(exist_ok=True)
-    made = Setup(tmp_path)
-    yield made
+    yield Setup(tmp_path)
     OTHERS.unlink(missing_ok=True)
-    made.run("remove")
-    GATEWAY.unlink()
-    CLIENTS.unlink()
+    remove()
+    assert nothing_is_there()
 
 
-def test_install_and_remove(setup: Setup) -> None:
+@pytest.mark.parametrize("umask", [0o022, 0o077])
+def test_install(setup: Setup, umask: int) -> None:
+    said = setup.install(umask)
+    asked = ["sshd", "-T", "-C", "user=horda-herdr,host=localhost,addr=::1"]
+    holds = subprocess.run(asked, check=True, capture_output=True, text=True).stdout.lower().splitlines()
+    assert {"forcecommand /usr/local/bin/horda-herdr", "disableforwarding yes", "permittty no"} <= set(holds)
+    assert (HOME / "id_ed25519.pub").read_text().strip() in said
+    assert KEYS.read_text().strip() == setup.key
+    for each in (PROGRAM, SSHD, KEYS):
+        assert each.stat().st_uid == 0 and each.stat().st_mode & 0o022 == 0
+    assert as_its_user(f"cat {PROGRAM} {KEYS} >/dev/null"), "sshd reads the keys as that user"
+    assert (HOME / "id_ed25519").stat().st_mode & 0o077 == 0
+
+
+def test_the_same_again_is_the_update(setup: Setup) -> None:
+    first = setup.install()
+    PROGRAM.write_text("an older one")
+    assert setup.install() == first, "the key stays"
+    assert PROGRAM.read_bytes() == (HERE / "horda-herdr").read_bytes()
+
+
+def test_as_root_it_touches_nothing_in_the_home(setup: Setup) -> None:
     setup.install()
-    assert holds("forcecommand /usr/local/bin/horda-herdr") and holds("disableforwarding yes")
-    ours = (STATE / "id_ed25519.pub").read_text()
-    assert CLIENTS.read_text() == HORDAS + ours
-    setup.install()
-    assert CLIENTS.read_text() == HORDAS + ours, "an update keeps the key"
-    assert setup.run("remove").returncode == 0
-    assert CLIENTS.read_text() == HORDAS
-    assert not STATE.exists() and not SSHD.exists()
-    with pytest.raises(KeyError):
-        pwd.getpwnam("horda-herdr")
-
-
-def test_its_user_can_read_its_keys_and_change_nothing_but_its_sockets(setup: Setup) -> None:
-    setup.install()
-    # As ssh does, which refuses a private key of its own user's that others may read.
-    assert as_its_user(
-        f"ssh-keygen -y -P '' -f {STATE}/id_ed25519 >/dev/null && cat {STATE}/known_hosts >/dev/null"
-    )
-    assert as_its_user(f"touch {STATE}/run/a && rm {STATE}/run/a")
-    for what in ("id_ed25519", "id_ed25519.pub", "known_hosts"):
-        assert not as_its_user(f"echo x 2>/dev/null >> {STATE}/{what}")
-        assert not as_its_user(f"rm -f {STATE}/{what} 2>/dev/null")
-    assert not as_its_user(f"mkdir {STATE}/.ssh 2>/dev/null")
-    assert (STATE / "id_ed25519").stat().st_mode & 0o7 == 0
-
-
-def test_an_update_follows_nothing_that_its_user_left(setup: Setup, tmp_path: Path) -> None:
-    """In a home as the first versions made it, which was the user's."""
-    setup.install()
-    before = (STATE / "id_ed25519.pub").read_text()
-    user = pwd.getpwnam("horda-herdr")
-    victims = [Path("/etc/victim-1"), Path("/etc/victim-2")]
+    victims = [Path(f"/etc/victim-{number}") for number in range(3)]
     for each in victims:
         each.write_text("root's\n")
         each.chmod(0o600)
-    for file in (STATE, *STATE.iterdir()):
-        os.chown(file, user.pw_uid, user.pw_gid)
     assert as_its_user(
-        f"cd {STATE} && ln -s /etc/victim-1 x && ln -sf /etc/victim-2 known_hosts && rm id_ed25519.pub"
-        " && echo ssh-ed25519 AAAAevil evil > id_ed25519.pub"
+        f"cd {HOME} && rm id_ed25519.pub && ln -s /etc/victim-0 id_ed25519.pub && ln -s /etc/victim-1 known_hosts"
+        " && mkdir .ssh && ln -s /etc/victim-2 .ssh/authorized_keys && ln -s /etc/victim-2 x"
     )
     setup.install()
     try:
         for each in victims:
-            assert each.read_text() == "root's\n" and each.stat().st_uid == 0
+            state = each.stat()
+            assert (each.read_text(), state.st_uid, state.st_mode & 0o777) == ("root's\n", 0, 0o600)
     finally:
         for each in victims:
             each.unlink()
-    now = (STATE / "id_ed25519.pub").read_text()
-    assert now != before, "the user could give the old one away"
-    assert CLIENTS.read_text() == HORDAS + now
 
 
-def test_an_update_that_sshd_refuses_leaves_the_user_tied(setup: Setup) -> None:
+@pytest.mark.parametrize(
+    "key",
+    [
+        "",
+        "id_ed25519.pub",
+        'command="/bin/sh" ssh-ed25519 AAAA',
+        "ssh-ed25519 AAAA one\nssh-ed25519 AAAA two",
+        'ssh-ed25519 AAAA one\ncommand="/bin/sh" ssh-ed25519 AAAA two',
+    ],
+)
+def test_what_is_no_key_stops_it(setup: Setup, key: str) -> None:
+    setup.stops("key", key)
+    assert nothing_is_there()
+
+
+def test_without_a_key_it_says_how(setup: Setup) -> None:
+    setup.stops("usage", *[setup.key] * 2)
+    assert nothing_is_there()
+
+
+def test_tailscales_ssh_server_stops_it(setup: Setup) -> None:
+    setup.program_is("tailscale", """echo '{"RunSSH": true}'""")
+    setup.stops("Tailscale")
+    assert nothing_is_there()
+    setup.program_is("tailscale", """echo '{"RunSSH": false}'""")
     setup.install()
-    before = SSHD.read_text()
+
+
+def test_an_sshd_that_is_broken_already_stops_it(setup: Setup) -> None:
     OTHERS.write_text("NoSuchWord yes\n")
-    ran = setup.run("install", setup.key)
-    OTHERS.unlink()
-    assert ran.returncode != 0
-    assert SSHD.read_text() == before and holds("forcecommand /usr/local/bin/horda-herdr")
+    setup.stops("without horda-herdr")
+    assert nothing_is_there()
 
 
-def test_a_first_install_that_sshd_refuses_leaves_no_file(setup: Setup) -> None:
-    OTHERS.write_text("Match User horda-herdr\n  ForceCommand /bin/other\n")
-    assert setup.run("install", setup.key).returncode != 0
-    assert not SSHD.exists()
-    with pytest.raises(KeyError):
-        pwd.getpwnam("horda-herdr")
+@pytest.mark.parametrize(
+    "line", ["ForceCommand /bin/other", "PermitTTY yes", "TrustedUserCAKeys /etc/ssh/ca.pub"]
+)
+def test_another_file_that_overrides_it_stops_it_before_anybody_can_log_in(setup: Setup, line: str) -> None:
+    OTHERS.write_text(f"Match User horda-herdr\n  {line}\n")
+    setup.stops("keeps this from holding")
+    assert not user_exists() and not KEYS.exists()
 
 
-def test_remove_takes_the_key_away_also_without_the_file_of_it(setup: Setup) -> None:
+def test_an_update_that_stops_leaves_the_user_tied(setup: Setup) -> None:
     setup.install()
-    (STATE / "id_ed25519.pub").unlink()
-    assert setup.run("remove").returncode == 0
-    assert CLIENTS.read_text() == HORDAS
+    OTHERS.write_text("Match User horda-herdr\n  PermitTTY yes\n")
+    setup.stops("PermitTTY no")
+    assert SSHD.read_bytes() == (HERE / "sshd.conf").read_bytes()
 
 
-@pytest.mark.parametrize("options", [["-G", "libvirt"], ["-d", "/home/somebody"]])
-def test_a_user_of_somebody_elses_is_left_alone(setup: Setup, options: list[str]) -> None:
+def test_a_user_in_another_group_stops_it(setup: Setup) -> None:
     try:
         grp.getgrnam("libvirt")
     except KeyError:
         subprocess.run(["groupadd", "--system", "libvirt"], check=True)
-    subprocess.run(["useradd", "-M", "-d", str(STATE), *options, "horda-herdr"], check=True)
-    ran = setup.run("install", setup.key)
-    subprocess.run(["userdel", "horda-herdr"], check=True, capture_output=True)
-    assert ran.returncode != 0 and "horda-herdr" in ran.stderr
-    assert CLIENTS.read_text() == HORDAS and not SSHD.exists()
+    subprocess.run(["useradd", "--system", "-m", "-d", HOME, "-G", "libvirt", "horda-herdr"], check=True)
+    setup.stops("other groups")
+    assert not KEYS.exists()
+
+
+def test_a_home_that_is_not_the_users_stops_it(setup: Setup) -> None:
+    """As the versions before had it, or where the user is somebody else's."""
+    subprocess.run(["useradd", "--system", "-M", "-d", HOME, "horda-herdr"], check=True)
+    HOME.mkdir()
+    setup.stops("remove the older")
+    HOME.rmdir()
+    assert not KEYS.exists()
