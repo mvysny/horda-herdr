@@ -142,6 +142,18 @@ def test_what_is_no_key_stops_it(setup: Setup, key: str) -> None:
     assert nothing_is_there()
 
 
+def test_a_key_that_was_cut_off_stops_it(setup: Setup) -> None:
+    setup.stops("a part of the public key is missing", setup.key[:40])
+    assert nothing_is_there()
+
+
+def test_sshd_is_started_before_it_is_asked(setup: Setup) -> None:
+    """As on an Ubuntu that nobody has logged in to yet, whose sshd can't check its settings before."""
+    setup.program_is("systemctl", '[ "$1" != start ] || rm -f /etc/ssh/sshd_config.d/05-others.conf')
+    OTHERS.write_text("NoSuchWord yes\n")
+    setup.install()
+
+
 def test_without_a_key_it_says_how(setup: Setup) -> None:
     setup.stops("usage", *[setup.key] * 2)
     assert nothing_is_there()

@@ -20,10 +20,14 @@ key=$1
 # One line, which starts with the kind of the key: options before it would be rules for this host.
 [ "$(printf '%s\n' "$key" | wc -l)" -eq 1 ] || stop "the key has to be one line"
 printf '%s\n' "$key" | grep -Eq '^(ssh|ecdsa|sk)-[^ ]+ [A-Za-z0-9+/=]+( |$)' || stop "that is no public key"
+printf '%s\n' "$key" | ssh-keygen -l -f - >/dev/null || stop "a part of the public key is missing"
 # Tailscale may have an ssh server of its own, which would let logins in past the rules of sshd.
 if tailscale debug prefs 2>/dev/null | grep -q '"RunSSH": *true'; then
     stop "Tailscale's own ssh server is on: tailscale set --ssh=false"
 fi
+# Ubuntu starts sshd at the first connection only, and it can't check its settings before.
+# The service is called sshd on Fedora, and ssh on Ubuntu.
+systemctl start sshd 2>/dev/null || systemctl start ssh
 # What sshd has now is fine, so whatever is wrong with it below comes from here.
 sshd -t || stop "sshd doesn't take its settings, as they are without horda-herdr"
 
@@ -38,7 +42,6 @@ grep '^  [A-Z]' sshd.conf | while read -r line; do
     printf '%s\n' "$holds" | grep -Fqix "$line" ||
         stop "another file in /etc/ssh keeps this from holding: $line. Mend that, or remove horda-herdr, see README.md"
 done
-# The service is called sshd on Fedora, and ssh on Ubuntu.
 systemctl reload sshd 2>/dev/null || systemctl reload ssh
 
 # --- The user ---
