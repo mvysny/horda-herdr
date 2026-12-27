@@ -1,0 +1,55 @@
+# Decisions
+
+Why horda-herdr is the way it is and not otherwise — FAQ-shaped: each entry is a question and
+its current answer. Rewrite the answer when it changes; delete the entry when nobody asks any
+more. An entry is earned by what it would cost to reverse, or by research the next person would
+otherwise redo (cited as its `R_`). Not an entry: a name, the testing library, the CI host, a
+version bump — a comment at the site of the choice, or nothing; nothing about `design/` itself.
+Cite by slug, `D_<slug>`, never by position; `grep '^## D_' design/decisions.md` is the index. An
+entry is as long as its question needs: every road not taken keeps all of its losing reasons. When
+you have written an entry, re-read it against the one above for consistency, and open the doc
+comments it touches and delete what they already say.
+
+---
+
+## D_one_core — Why a program of our own that plays one herdr-core, rather than a herdr-core on the host that joins the VMs'?
+
+A real herdr-core can join those of the VMs through the Gateway, `hc machine add --via`, and that works. But
+Herdr Mobile doesn't show the terminals of joined machines (`R_herdr_mobile`), and its API runs commands and
+reads files as its user, on the host. So this program gives each terminal an id that looks like the core's
+own, and answers only what a phone needs. Why not a port of the host's for each VM's sshd: it needs no program,
+but the phone's key goes into each VM, each VM needs a port and an address that stays, and iOS may refuse a
+second machine at one address. Why not a port that Horda opens: it works only while Horda runs and its computer
+is awake. Why not nothing but a pipe to one VM, which is ten lines: that is one VM for each machine in the app,
+and needs a user or a port to tell them apart.
+
+The price is a protocol to keep up with. It is herdr-core's preview, 0.x, but documented, and said only to grow;
+what goes through a terminal passes unread, so only the lists, the events and the layout have to be understood.
+
+## D_client_of_the_gateway — Why a user, a key and a repository of its own, rather than a request of the Gateway's?
+
+The Gateway's user `horda` is as good as root, and its script is the wall in front of that, small and hardly
+ever changed. This program reads what strangers write, a phone's and the VMs' JSON, and changes as Herdr does. As
+a Client with a key in the Gateway's list it has what Horda has, all VMs, and nothing of the host. Why not a part
+of Horda: it has to work while the computer that Horda runs on sleeps.
+
+Why doesn't Horda connect to it as well: Horda reaches each VM's core through the Gateway already, needs more than
+terminals, and this would no longer be optional. Asked and put off by the owner, 2026-12-27, until this is built.
+
+## D_list_of_methods — Why refuse all methods but a few, when whoever types into a terminal has a shell anyway?
+
+It is no wall between the phone and the VMs. But `machine.*` and `server.*` are about the core that answers, which
+here is nobody's; what isn't understood can't be translated, an id or a folder in it would be another VM's; and a
+short list is less to read. A phone that asks for more is in the log.
+
+## D_layout — Why put herdr-app's layout together here, and write the phone's back into the VMs?
+
+Without a layout document the app makes a space of each folder; with one, it shows nothing that isn't in it
+(`R_herdr_mobile`). Horda writes none, so its terminals would vanish from Spaces once the user makes a space on the
+phone. So each terminal that is in no space gets one: that of its group of tabs in Horda, by Horda's label, or else
+of its folder. A space is a group of tabs, the owner's words. What the phone writes is split by VM and goes
+into each VM's own document, only where it changed: nothing is kept on the host, and herdr-app finds it too.
+Why not refuse the writes: the user's names and tabs would be gone.
+
+A folder is shown as `/web/home/alice/shop` as a new terminal comes with its space's folder and nothing else
+that would say which VM is meant.

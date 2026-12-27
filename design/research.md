@@ -1,0 +1,34 @@
+# Research — Herdr Mobile and herdr-core
+
+What the things we don't own actually do. About *them*, never us: a sentence starting "we chose"
+is a `D_`. `## R_<slug> — <title>`, one claim per bullet, one provenance marker per claim —
+**[docs]**, **[src]**, **[verified <date>, <version>]**, **[unverified]** (a hypothesis; a design
+built on it says so). Checked against herdr-core 0.1.23 and Herdr Mobile on an iPhone, 2026-12-27.
+Cite by slug, `R_<slug>`, never by position; `grep '^## R_' design/research.md` is the index. What
+herdr-core does with a terminal, and Horda with herdr-core, is in Horda's own `design/research.md`.
+
+---
+
+## R_herdr_mobile — What does Herdr Mobile ask for, and what does it make of the answers?
+
+- It logs in with ssh and sends one command, `sh -c 'p=$(command -v herdr-core) || p=$HOME/.local/bin/herdr-core; [ -x "$p" ] || {…; exit 127; }; exec "$p" connect'`, over a connection that it keeps. Hirte, an open-source client for the iPhone, sends the same. **[verified 2026-12-27, an iPhone; src, github.com/glattziehen/hirte, `Transport.swift`]**
+- It says `hello` with `framed` and `generation`, `events.subscribe` with no filter, and `doc.get` of `herdr-app`; then `server.status`, `terminal.attach`, also with `observe` for previews, `terminal.label`, `terminal.run` with `cwd`, `env`, `labels` and `name`, and `doc.set`. That is a quarter of an hour's recording. **[verified 2026-12-27]**
+- Ending a terminal in the app left it `killed`, so it asks for `terminal.kill`, or something that does the same. **[unverified, as it wasn't recorded]**
+- After it is connected again it asks for terminals by the ids that it knew, and goes on after a `not_found`. **[verified 2026-12-27]**
+- While there is no document `herdr-app`, it shows a space for each folder that terminals are in. With one, it shows the spaces of the document alone; a terminal in none of them is still in the Inbox when it needs the user. **[verified 2026-12-27]**
+- It takes a layout that somebody else wrote at once, on the `doc` event. **[verified 2026-12-27]**
+- "New space" offers the folders that terminals are in. A new terminal gets the folder of its space. A space goes with its last terminal. **[verified 2026-12-27]**
+- It labels a terminal that was looked at `herdr.seen=<turn>`. **[verified 2026-12-27; docs, herdr-app's `docs/labels.md`]**
+- It comes back by itself after a minute locked, and after a change from Wi-Fi to cellular. **[verified 2026-12-27, through Tailscale]**
+- It has no notifications: its settings say "soon". **[verified 2026-12-27]**
+- It doesn't show the terminals of machines that are joined to a core. **[docs, herdr-app#1702]**
+- On Android, a machine may show as offline though the core answered `hello` and `events.subscribe`. **[docs, herdr#6514; not met on the iPhone]**
+
+## R_protocol — What in herdr-core's protocol does a program in between have to know?
+
+- It is in `schema/README.md` of github.com/herdrdev/herdr-core, and each method in `released.openrpc.json` beside it. **[docs]**
+- `hello` and its answer are lines; after them all is frames, `[channel u32 LE][kind u8][length u32 LE]`. **[docs; verified 2026-12-27]**
+- A terminal's id is `t`, a digit from 1 to 9, and symbols out of 30, digits and letters without vowels and `l`. **[src, `terminals.rs` `address`]**
+- Credit is for each channel, 256 KiB at first, so what is forwarded needs none of its own; events are a channel too, whose reader has to give credit. **[docs]**
+- An answer to `terminal.attach` names the channel, and its first bytes may be right behind it. **[verified 2026-12-27]**
+- `doc.set` with a version that isn't the current one is a `conflict`; the client reads again and retries. **[docs; verified 2026-12-27]**

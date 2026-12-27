@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
-"""One key for a phone, for all of a host's VMs. A prototype.
+"""Lets Herdr Mobile reach all VMs of a host that has Horda's Gateway, with one key. A prototype.
 
-sshd runs this for the user `horda-phone`, whatever that login asks for, and it speaks to the phone as
+sshd runs this for the user `horda-herdr`, whatever that login asks for, and it speaks to the phone as
 `herdr-core connect` does: JSON-RPC in frames, over stdin and stdout. Behind it, through Horda's
 Gateway, whose Client it is, is the real herdr-core of each VM that runs. To the phone all of them
 are one core:
@@ -32,8 +32,8 @@ from collections import deque
 from collections.abc import Callable, Coroutine
 from typing import Any
 
-STATE = "/var/lib/horda-phone"
-"""The home of `horda-phone`: its key for the Gateway, and the host's own keys."""
+STATE = "/var/lib/horda-herdr"
+"""The home of `horda-herdr`: its key for the Gateway, and the host's own keys."""
 VERSION = "0.1.23"
 """The herdr-core that this was written after."""
 LAYOUT = "herdr-app"
@@ -562,7 +562,7 @@ class Phone:
         self._shown: dict[str, list[Json]] = {}
         self._writing = asyncio.Lock()
         with open("/etc/machine-id") as file:
-            identity = digest("horda-phone", file.read().strip())
+            identity = digest("horda-herdr", file.read().strip())
         name = re.sub("[^a-z0-9._-]", "-", os.uname().nodename.lower())[:32]
         self._core = {"id": identity, "name": name}
         self._began = time.monotonic()
@@ -777,7 +777,7 @@ class Phone:
             return False
         request = json.loads(line)
         if request.get("method") != "hello" or (request.get("params") or {}).get("framed") is not True:
-            refused = Refused("needs_framed", "horda-phone needs a framed hello first")
+            refused = Refused("needs_framed", "horda-herdr needs a framed hello first")
             answer = {"jsonrpc": "2.0", "id": request.get("id"), "error": refused.error}
             self._writer.write(json.dumps(answer).encode() + b"\n")
             await self._writer.drain()
@@ -823,9 +823,9 @@ class Phone:
         try:
             if method == "events.subscribe":
                 if any(params.values()):
-                    raise Refused("invalid_params", "horda-phone filters no events", code=-32602)
+                    raise Refused("invalid_params", "horda-herdr filters no events", code=-32602)
                 if self._events is not None:
-                    raise Refused("invalid_params", "horda-phone tells its events once", code=-32602)
+                    raise Refused("invalid_params", "horda-herdr tells its events once", code=-32602)
                 self._last_channel += 1
                 terminals = self._terminals(finished=True)
                 self._reply(number, {"channel": self._last_channel, "seq": self._seq, "terminals": terminals})
@@ -846,7 +846,7 @@ class Phone:
             elif method == "machine.list":
                 self._reply(number, {"machines": []})
             elif params.get("on"):
-                raise Refused("machine_unknown", "horda-phone has no machines")
+                raise Refused("machine_unknown", "horda-herdr has no machines")
             elif method == "doc.get":
                 if params.get("name") == LAYOUT:
                     self._reply(number, {"value": {"spaces": self.layout}, "version": self.layout_version})
@@ -855,7 +855,7 @@ class Phone:
                     self._reply(number, {"value": None, "version": 0})
             elif method == "doc.set":
                 if params.get("name") != LAYOUT:
-                    raise Refused("invalid_params", "horda-phone keeps no document but the layout")
+                    raise Refused("invalid_params", "horda-herdr keeps no document but the layout")
                 self._reply(number, await self._set_layout(params))
             else:
                 raise Refused("unknown_method", f'"{method}" only comes first', code=-32601)
@@ -910,7 +910,7 @@ class Phone:
 
     def _run(self, params: Json, number: Any) -> None:
         if params.get("on"):
-            raise Refused("machine_unknown", "horda-phone has no machines")
+            raise Refused("machine_unknown", "horda-herdr has no machines")
         ready, folder = self._ready(), params.get("cwd")
         found = [(vm, own) for vm in ready if isinstance(folder, str) and (own := vm.in_folder(folder))]
         if found:
@@ -950,10 +950,10 @@ async def serve() -> None:
 
 def main() -> int:
     asked = os.environ.get("SSH_ORIGINAL_COMMAND", "")
-    syslog.openlog("horda-phone", syslog.LOG_PID, syslog.LOG_AUTHPRIV)
+    syslog.openlog("horda-herdr", syslog.LOG_PID, syslog.LOG_AUTHPRIV)
     if "herdr-core" not in asked or "connect" not in asked:
         log(f"refused a login that asks for {asked[:200]!r}")
-        print("horda-phone answers `herdr-core connect` and nothing else", file=sys.stderr)
+        print("horda-herdr answers `herdr-core connect` and nothing else", file=sys.stderr)
         return 1
     log(f"a phone came from {os.environ.get('SSH_CONNECTION', 'nowhere').split()[0]}")
     os.environ["PATH"] = "/usr/bin:/usr/sbin"

@@ -1,22 +1,22 @@
 #!/bin/sh
-# Puts horda-phone on a host that has Horda's Gateway, and lets one phone in. Run it with sudo, from the
-# folder that has horda-phone:
+# Puts horda-herdr on a host that has Horda's Gateway, and lets one phone in. Run it with sudo, from the
+# folder that has horda-herdr:
 #
 #   sudo ./setup install 'THE PHONE'S PUBLIC KEY'
 #   sudo ./setup log                                  what the phone asked for
 #   sudo ./setup remove                               takes everything away again
 #
-# It makes the user `horda-phone`, outside of the group libvirt, whom sshd ties to the program whatever a
+# It makes the user `horda-herdr`, outside of the group libvirt, whom sshd ties to the program whatever a
 # login asks for, and makes the program a Client of the Gateway, with a key of its own.
 set -eu
 LC_ALL=C
 export LC_ALL
 
-NAME=horda-phone
-PROGRAM=/usr/local/bin/horda-phone
-SSHD=/etc/ssh/sshd_config.d/11-horda-phone.conf
-KEYS=/etc/ssh/horda_phone_authorized_keys
-STATE=/var/lib/horda-phone
+NAME=horda-herdr
+PROGRAM=/usr/local/bin/horda-herdr
+SSHD=/etc/ssh/sshd_config.d/11-horda-herdr.conf
+KEYS=/etc/ssh/horda_herdr_authorized_keys
+STATE=/var/lib/horda-herdr
 GATEWAY=/usr/local/bin/horda-gateway
 CLIENTS=/etc/ssh/horda_authorized_keys
 
@@ -49,12 +49,12 @@ install_it() {
     unit=$(sshd_unit)
 
     say "Installing $PROGRAM"
-    install -m 755 "$(dirname "$0")/horda-phone" "$PROGRAM"
+    install -m 755 "$(dirname "$0")/horda-herdr" "$PROGRAM"
 
     # Before the user, who so never exists without it.
     say "Writing $SSHD, which ties the user $NAME to it"
     cat > "$SSHD" <<END
-# Written by the setup of horda-phone. Its \`setup remove\` deletes it.
+# Written by the setup of horda-herdr. Its \`setup remove\` deletes it.
 Match User $NAME
   ForceCommand $PROGRAM
   AuthorizedKeysFile $KEYS
@@ -137,7 +137,7 @@ remove_it() {
 
 case ${1:-} in
     install) shift; install_it "$@" ;;
-    log) root; journalctl -t horda-phone -o short-iso --no-pager -n 200 ;;
+    log) root; journalctl -t horda-herdr -o short-iso --no-pager -n 200 ;;
     remove) remove_it ;;
     *) sed -n '2,/^set/{/^set/!s/^# \{0,1\}//p;}' "$0"; exit 1 ;;
 esac

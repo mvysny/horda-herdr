@@ -1,4 +1,4 @@
-"""Speaks to horda-phone as Herdr Mobile does, over the command given as the arguments, on a host whose
+"""Speaks to horda-herdr as Herdr Mobile does, over the command given as the arguments, on a host whose
 VMs `web` and `phone` both have a herdr-core with terminals in ~/projects/shop. What it makes it
 takes away again."""
 
@@ -13,6 +13,7 @@ from typing import Any
 
 child = subprocess.Popen([*sys.argv[1:], "sh -c 'exec herdr-core connect'"], stdin=-1, stdout=-1)
 assert child.stdin and child.stdout
+to_it, from_it = child.stdin, child.stdout
 watchdog = threading.Timer(60, child.kill)
 watchdog.daemon = True
 watchdog.start()
@@ -25,16 +26,16 @@ event_channel = -1
 
 
 def frame(channel: int, kind: int, payload: bytes = b"") -> None:
-    child.stdin.write(struct.pack("<IBI", channel, kind, len(payload)) + payload)
-    child.stdin.flush()
+    to_it.write(struct.pack("<IBI", channel, kind, len(payload)) + payload)
+    to_it.flush()
 
 
 def read() -> None:
-    header = child.stdout.read(9)
+    header = from_it.read(9)
     if len(header) < 9:
         sys.exit("the connection ended early")
     channel, kind, size = struct.unpack("<IBI", header)
-    payload = child.stdout.read(size)
+    payload = from_it.read(size)
     if channel == 0:
         answer = json.loads(payload)
         answers[answer["id"]] = answer
@@ -69,7 +70,8 @@ def call(method: str, **params: Any) -> dict[str, Any]:
 
 
 def layout() -> dict[str, Any]:
-    return call("doc.get", name="herdr-app")["result"]
+    found: dict[str, Any] = call("doc.get", name="herdr-app")["result"]
+    return found
 
 
 def names(found: dict[str, Any]) -> list[tuple[str, list[str]]]:
@@ -78,11 +80,9 @@ def names(found: dict[str, Any]) -> list[tuple[str, list[str]]]:
 
 hello = {"framed": True, "generation": 1}
 began = time.monotonic()
-child.stdin.write(
-    json.dumps({"id": 0, "jsonrpc": "2.0", "method": "hello", "params": hello}).encode() + b"\n"
-)
-child.stdin.flush()
-print("hello:", json.loads(child.stdout.readline())["result"]["core"])
+to_it.write(json.dumps({"id": 0, "jsonrpc": "2.0", "method": "hello", "params": hello}).encode() + b"\n")
+to_it.flush()
+print("hello:", json.loads(from_it.readline())["result"]["core"])
 answer = call("events.subscribe")["result"]
 event_channel = answer["channel"]
 print(f"after {time.monotonic() - began:.1f} s:")
@@ -95,7 +95,8 @@ assert len({each["cwd"].split("/")[1] for each in live}) == 2, "both VMs"
 print("spaces:", *names(layout()), sep="\n  ")
 print("status:", call("server.status")["result"]["live"], "live")
 
-for vm in ("web", "phone"):
+
+def make_and_end(vm: str) -> None:
     ran = call(
         "terminal.run", cwd=f"/{vm}/home/mavi/projects/shop", env={}, labels={"herdr.seen": "0"}, name="trial"
     )
@@ -132,16 +133,21 @@ for vm in ("web", "phone"):
     time.sleep(4)
     assert (f"{vm}: mine", ["main"]) not in names(layout()), "the space goes with its last terminal"
     call("terminal.rm", terminal=made["address"])
+
+
+make_and_end("web")
+make_and_end("phone")
 print("spaces:", *names(layout()), sep="\n  ")
 
-for method, params in {
+REFUSED: dict[str, dict[str, Any]] = {
     "machine.exec": {"argv": ["id"]},
     "file.read": {"path": "/etc/passwd"},
     "server.stop": {},
     "terminal.read": {"terminal": "t1"},
     "terminal.run": {"cwd": "/home/mavi"},
-}.items():
+}
+for method, params in REFUSED.items():
     refused = call(method, **params)
     print("refused:", method, refused["error"]["data"]["kind"])
-child.stdin.close()
+to_it.close()
 print("ended with", child.wait())

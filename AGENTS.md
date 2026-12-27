@@ -1,0 +1,69 @@
+# horda-herdr — AGENTS.md
+
+## What this is
+
+horda-herdr is a script on a *VM host*, or *host* for short, that lets a phone with
+[Herdr Mobile](https://herdr.dev) reach the terminals of all VMs there, with one key and one address. To the
+phone it is one herdr-core; behind it are the herdr-cores of the VMs, which it reaches through
+[Horda's Gateway](https://github.com/mvysny/horda-gateway).
+
+## Promises
+
+- **The host stays out of the phone's reach.** It gets the terminals of the VMs and nothing else.
+- **No VM reaches another through it.**
+- **Nothing is kept on the host but its keys,** and it runs only while a phone is connected.
+- **Optional.** Horda and the Gateway work the same without it.
+- **Small enough to read before it is installed.**
+
+## Design docs
+
+| File | Owns | Loaded |
+|---|---|---|
+| `README.md` | the pitch, what it needs, setting it up, what the user sees | — |
+| `AGENTS.md` (this) | promises, invariants, the map, conventions, commands | every turn |
+| `design/decisions.md` | why this and not that — `D_` entries, FAQ-shaped | lazy |
+| `design/research.md` | what Herdr Mobile and herdr-core actually do — `R_` entries, each claim with provenance | lazy |
+| `design/testing.md` | the host with two VMs to try it on, and the trial scripts | lazy |
+| `design/ideas/` | what comes next, one file per idea, deleted once it is done or rejected | transient |
+| the head of `horda-herdr`, doc comments | how it works; what one symbol does and why it is shaped so | at the symbol |
+
+Every fact lives in exactly one of these; the others link to it.
+
+## Invariants
+
+- **It never runs as `horda` nor in the group `libvirt`,** which is as good as root: it would be a way around the Gateway. See `D_client_of_the_gateway`.
+- **sshd's `ForceCommand` ties its user to it,** whatever a login asks for; `setup` writes that before it makes the user.
+- **No shell on the host, and nothing of a phone's or a VM's in a command there:** programs start from lists of arguments, and the only part that varies is a VM's UUID from the Gateway's report.
+- **What a VM says is a stranger's word.** An id, a channel or a layout of one VM's only ever means that VM's: ids get its tag on the way out, and lose it only on the way to the same VM.
+- **It answers a list of methods and refuses the rest,** `FORWARDED` and `ANSWERED`: a new one is a decision, as herdr-core's API also runs commands and reads files. See `D_list_of_methods`.
+- **One VM that is broken, slow or off never holds up the others,** nor the phone.
+- **The log gets names, never values:** a value may be what somebody typed.
+
+## Module map
+
+- `horda-herdr` — the program, one file: `VM`, the connection to one VM's herdr-core, and `Phone`, the one to the phone with all that is put together from the VMs.
+- `setup` — puts it on a host, takes it away, shows its log.
+- `trial/` — scripts that go through it as a phone does, on a host with two VMs (`design/testing.md`).
+
+## Conventions
+
+- **Python 3.11+ on the standard library alone,** `mypy --strict`, type hints everywhere; `setup` is POSIX `sh`, as Ubuntu's is dash.
+- **Docs and examples use invented names,** the VMs `web` and `phone` on the host `tower`, never anybody's own setup.
+- **The words:** a *host* runs the VMs; a *Client* is a program that asks a Gateway, as this one and Horda do; a *core* is a herdr-core.
+- **The formats of Horda's labels are Horda's:** `horda_group` and `horda_program`, see `horda/herdr.py` there. Without them it goes by folders.
+- **Commit to master when a piece of work is done; push only when asked.**
+
+## Commands
+
+- `ruff check . && ruff format --check . && mypy && design/verify_design_tripwires.sh` — the gate for now; there are no tests yet (`design/ideas/before-a-real-host.md`).
+- `ruff format .` — format the code.
+- `sudo ./setup install 'KEY'` — on a throwaway host only, never on a computer of anybody's (`design/testing.md`).
+
+## Maintenance of this file
+
+Loaded every turn; cap 34 KB. Over it, in this order:
+delete what has no home — status, history, class lists, what the code already says; trim
+each line to its fact plus one clause and send the explanation home — why →
+`design/decisions.md`, how in one symbol → its doc comment, what upstream does →
+`design/research.md`. Never paraphrase a lazy entry into a line here.
+`design/verify_design_tripwires.sh` checks the cap and the cites.

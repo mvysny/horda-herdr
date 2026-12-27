@@ -1,16 +1,47 @@
-# horda-phone
+# horda-herdr
 
-A prototype. One key for a phone with [Herdr Mobile](https://herdr.dev), for all VMs of a host that has
-[Horda's Gateway](https://github.com/mvysny/horda-gateway): to the phone, the herdr-cores of all VMs are
-one. The idea, and what was tried, is in Horda's `design/ideas/phone-shim.md`; how it works, in the head of
-`horda-phone`.
+horda-herdr is a script on a *VM host*, or *host* for short, that lets a phone with
+[Herdr Mobile](https://herdr.dev) reach the terminals of all VMs there, with one key and one address. To the
+phone it is one herdr-core; behind it are the herdr-cores of the VMs, which it reaches through
+[Horda's Gateway](https://github.com/mvysny/horda-gateway).
 
 ```
-phone ─ssh─▶ the user horda-phone, tied to this program ─ssh─▶ horda@localhost, the Gateway ─▶ hc in each VM
+phone ──ssh as horda-herdr, the phone's key──▶ sshd on the host
+                                                └─ horda-herdr, for as long as the phone is connected
+                                                     └─ ssh as horda, its own key ──▶ the Gateway ──▶ herdr-core in each VM
 ```
 
-`sudo ./setup install 'KEY'` puts it on a host, `remove` takes it away, `log` says what the phone asked for.
+**It is a prototype,** tried with an iPhone on a host made for that. Don't put it on a host that you care about
+yet: see `design/ideas/before-a-real-host.md`.
 
-`trial/as_phone.py COMMAND` goes through it as a phone does, on a host with the VMs `web` and `phone`, each
-with a herdr-core and terminals in `~/projects/shop`; `trial/watch.py` prints what a phone is told.
-There are no tests yet that run without such a host.
+## What it needs
+
+- A host with the Gateway set up, and herdr-core 0.1.23 or newer in each VM that is to be on the phone.
+  VMs without it are left out.
+- The phone has to reach the host's sshd, in the same network or through a VPN such as Tailscale, whose own
+  ssh server has to be off.
+
+## Set it up
+
+Herdr Mobile shows its public key. The command that it shows with it isn't for here; on the host:
+
+```
+sudo ./setup install 'ssh-ed25519 AAAA… herdr-mobile'
+```
+
+In Herdr Mobile, add a machine: the host's address, its ssh port and the user `horda-herdr`. The fingerprint
+that the phone shows has to be one of those that `setup` printed.
+
+`sudo ./setup log` says what the phone asked for, by name, never what was typed. `sudo ./setup remove` takes
+everything away again, and with it the phone's access.
+
+## What you see
+
+- **Each space has its VM's name before it,** `web: shop`: the terminals of a project, as Horda's groups of tabs
+  have them.
+- **A new terminal goes to the VM that its folder names,** `/web/home/alice/projects/shop`.
+- A VM that is shut down takes its terminals off the list; they are back once it runs. The phone can't start
+  a VM.
+- Herdr Mobile has no notifications yet, so you have to look.
+
+**Whoever has the phone's key has a shell in every VM there,** as in Horda. The host stays closed to it.

@@ -1,4 +1,11 @@
+# No [project] table: horda-herdr is one file, which `setup` copies. This only configures the tools.
+
 [tool.ruff]
 line-length = 110
 target-version = "py311"
-extend-include = ["horda-phone"]
+extend-include = ["horda-herdr"]
+
+[tool.mypy]
+strict = true
+files = ["horda-herdr", "trial"]
+scripts_are_modules = true
