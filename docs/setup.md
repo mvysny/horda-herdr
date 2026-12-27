@@ -33,14 +33,17 @@ ln -sf herdr-core ~/.local/bin/hc
 
 `sha256sum` has to say `OK`; if it doesn't, stop there. A newer version should do as well.
 
-**Then let it run on without a login:**
+There is no service to set up: ssh runs it when a phone connects, and it starts what it needs by itself. That is two processes
+in the background, which stay when the phone leaves: the core, and one that holds the terminals.
+
+**Then let these run on without a login:**
 
 ```
 sudo loginctl enable-linger $USER
 ```
 
-Without that, everything in its terminals ends some seconds after the last login does: as soon as your phone goes to sleep,
-the agent that you started from it is gone.
+They belong to your user's systemd, which without that ends some seconds after your last login does, and everything in the
+terminals with it: as soon as your phone goes to sleep, the agent that you started from it is gone.
 
 **Check it,** and have something to see on the phone later:
 
