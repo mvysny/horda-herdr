@@ -35,6 +35,14 @@ if systemctl -q is-active ssh.socket; then systemctl start ssh; fi
 systemctl -q is-active sshd || systemctl -q is-active ssh || stop "sshd doesn't run on this host: start it first"
 # What sshd has now is fine, so whatever is wrong with it below comes from here.
 sshd -t || stop "sshd doesn't take its settings, as they are without horda-herdr"
+# A list of who may log in has to have horda-herdr, else sshd refuses the phone whatever key it has.
+lists=$(sshd -T -C user=horda-herdr,host=localhost,addr=::1 | grep -Ei '^allow(users|groups) ') || true
+for each in AllowUsers AllowGroups; do
+    if printf '%s\n' "$lists" | grep -qi "^$each "; then
+        printf '%s\n' "$lists" | grep -Eqi "^$each horda-herdr(@|\$)" ||
+            stop "sshd's $each lets only others in: add horda-herdr to it"
+    fi
+done
 
 # --- The program, and what ties the user to it ---
 
@@ -55,6 +63,12 @@ systemctl reload sshd 2>/dev/null || systemctl reload ssh
 id horda-herdr >/dev/null 2>&1 ||
     useradd --system --create-home --home-dir "$home" --shell /bin/sh --password '*' horda-herdr
 [ "$(id -nG horda-herdr)" = horda-herdr ] || stop "the user horda-herdr is in other groups than its own"
+# Asked again, as only now sshd knows the user's group, for which another file may have rules.
+holds=$(sshd -T -C user=horda-herdr,host=localhost,addr=::1)
+grep '^  [A-Z]' sshd.conf | while read -r line; do
+    printf '%s\n' "$holds" | grep -Fqix "$line" ||
+        stop "another file in /etc/ssh keeps this from holding: $line. Mend that, or run ./uninstall"
+done
 runuser -u horda-herdr -- test -O "$home" ||
     stop "$home isn't the home of horda-herdr: remove the older horda-herdr first"
 # Its key for the Gateway, unless there is one.

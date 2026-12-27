@@ -36,6 +36,8 @@ if "-M" in sys.argv or "ProxyCommand=false" not in sys.argv and not socket.exist
         file.write("x")
     if told().get("refuses"):
         sys.exit("horda@localhost: Permission denied (publickey).")
+    if "fails" in told():
+        sys.exit(told()["fails"])
 elif not socket.exists():
     sys.exit(255)
 vms = {(each / "uuid").read_text(): each for each in (host / "vms").iterdir()}

@@ -1001,9 +1001,12 @@ class Phone:
                     return REFUSED_SECONDS
                 self._take_report(report)
             async with asyncio.timeout(AGAIN_SECONDS):
-                if b"Permission denied" in await child.stderr.read():
-                    log("the Gateway's sshd doesn't take the key of horda-herdr")
-                    return REFUSED_SECONDS
+                said = (await child.stderr.read()).decode(errors="replace").strip()
+            if "Permission denied" in said:
+                log("the Gateway's sshd doesn't take the key of horda-herdr")
+                return REFUSED_SECONDS
+            if said:
+                log(f"the Gateway isn't reached: {said[-200:]!r}")
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             log(f"the host's report can't be read: {fault(e)}")
         finally:

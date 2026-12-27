@@ -29,6 +29,15 @@ def test_a_refused_key_isnt_tried_again_at_once(web: VM, other: VM, host: Host, 
     assert before <= 2 and host.logins() == before
 
 
+def test_why_ssh_doesnt_reach_the_gateway_is_logged(web: VM, host: Host, connect: Connect) -> None:
+    web.run("shop", "build")
+    host.gateway_is(fails="ssh: connect to host localhost port 22: Connection refused")
+    phone = connect()
+    host.until_logged("port 22: Connection refused")
+    host.gateway_is()
+    phone.named("build")
+
+
 def test_reports_that_end_come_again(web: VM, host: Host, connect: Connect) -> None:
     web.run("shop", "build")
     phone = connect()

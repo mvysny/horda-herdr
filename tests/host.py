@@ -164,7 +164,8 @@ class Host:
         return program
 
     def gateway_is(self, **words: Any) -> None:
-        """What the stand-in for ssh does from now on: `refuses` the key, or puts `report` into each report."""
+        """What the stand-in for ssh does from now on: `refuses` the key, `fails` to log in with these words, or
+        puts `report` into each report."""
         (self.folder / "new-gateway").write_text(json.dumps(words))
         (self.folder / "new-gateway").rename(self.folder / "gateway")
 

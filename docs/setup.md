@@ -13,6 +13,11 @@ can be checked before the next.
 - A Linux host with libvirt and VMs, as [the Gateway needs it](https://mvysny.github.io/horda-gateway/setup/#what-a-host-needs).
   Fedora 45 and Ubuntu 26.04 were tried.
 - The phone has to reach the host: in the same network, or through a VPN such as Tailscale, from anywhere.
+- The host's sshd has to answer at `localhost`, port 22, as horda-herdr reaches the Gateway there. The phone may come by
+  another address or port.
+- If its sshd has `AllowUsers` or `AllowGroups`, `horda-herdr` among them, beside the Gateway's `horda`.
+- No `Match Address` or `Match Host` in its sshd's files that covers `horda-herdr`: it may come before horda-herdr's rules,
+  and `setup`, which asks sshd about `localhost` only, wouldn't see it.
 
 ## 1. herdr-core in each VM
 
@@ -84,8 +89,8 @@ sudo ./setup $USER 'ssh-ed25519 AAAA… horda-herdr'
 
 `$USER` is the user in the VMs, as in step 2.
 
-`setup` stops, and says why, if the host's sshd is off, if Tailscale's own ssh server is on, or if another file of sshd's
-keeps its rules from holding.
+`setup` stops, and says why, if the host's sshd is off, if Tailscale's own ssh server is on, if sshd lets only
+others in, or if another file of sshd's keeps its rules from holding.
 
 ## 4. Herdr Mobile on the phone
 
@@ -102,4 +107,5 @@ keeps its rules from holding.
 
 5. **Connect again.** The terminal `hello` is there, in the space `web: ~` if its VM is called `web`, and some seconds later the projects of all VMs.
 
-If something is missing, [the log](use.md#see-what-it-did) says which VMs it reached.
+If something is missing, [the log](use.md#see-what-it-did) says which VMs it reached, or why it didn't get
+to the Gateway.

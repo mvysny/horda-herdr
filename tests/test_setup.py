@@ -208,6 +208,24 @@ def test_another_file_that_overrides_it_stops_it_before_anybody_can_log_in(setup
     assert not user_exists() and not KEYS.exists()
 
 
+def test_rules_for_the_users_group_stop_it_before_anybody_can_log_in(setup: Setup) -> None:
+    """Which sshd passes over as long as there is no such user."""
+    OTHERS.write_text("Match Group *,!wheel\n  ForceCommand /bin/other\n")
+    setup.stops("keeps this from holding")
+    assert user_exists() and not KEYS.exists()
+
+
+@pytest.mark.parametrize(
+    ("line", "own"), [("AllowUsers alice", "horda-herdr@*"), ("AllowGroups wheel", "horda-herdr")]
+)
+def test_an_sshd_that_lets_only_others_in_stops_it(setup: Setup, line: str, own: str) -> None:
+    OTHERS.write_text(f"{line} not-horda-herdr\n")
+    setup.stops(line.split()[0])
+    assert nothing_is_there()
+    OTHERS.write_text(f"{line} {own}\n")
+    setup.install()
+
+
 def test_an_update_that_stops_leaves_the_user_tied(setup: Setup) -> None:
     setup.install()
     OTHERS.write_text("Match User horda-herdr\n  PermitTTY yes\n")
