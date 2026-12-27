@@ -19,7 +19,8 @@ phone it is one herdr-core; behind it are the herdr-cores of the VMs, which it r
 
 | File | Owns | Loaded |
 |---|---|---|
-| `README.md` | the pitch, what it needs, setting it up, what the user sees | — |
+| `README.md` | the pitch and the command that installs it; the rest is a link into `docs/` | — |
+| `docs/` | the manual, https://mvysny.github.io/horda-herdr/: what it is for, what it protects and what not, setting it up from the VMs to the phone, what the user sees, administering it. It says what is in master | lazy |
 | `AGENTS.md` (this) | promises, invariants, the map, conventions, commands | every turn |
 | `design/decisions.md` | why this and not that — `D_` entries, FAQ-shaped | lazy |
 | `design/research.md` | what Herdr Mobile and herdr-core actually do — `R_` entries, each claim with provenance | lazy |
@@ -62,10 +63,11 @@ changes there, it changes here.
 
 - **Python 3.11+ on the standard library alone,** `mypy --strict`, type hints everywhere; `setup` and `uninstall` are POSIX `sh`, as Ubuntu's is dash.
 - **Docs and examples use invented names,** the VMs `web` and `phone` on the host `tower`, never anybody's own setup.
+- **A link out of `docs/` is a whole URL,** as the site has nothing else of the repository; between its pages it is `page.md`.
 - **The words:** a *host* runs the VMs; a *Client* is a program that asks a Gateway, as this one and Horda do; a *core* is a herdr-core.
 - **The formats of Horda's labels are Horda's:** `horda_group` and `horda_program`, see `horda/herdr.py` there. Without them it goes by folders.
 - **What a project is, is Horda's too:** `FIND_PROJECTS` follows `LIST_COMMAND` of `horda/folders.py` there.
-- **`setup` and `uninstall` stay simple on purpose,** as their reader runs them as root: from top to bottom, a comment for each step, no options, no undo, nothing for older versions, and no function but `stop`. What would need more goes into `README.md` as a command, or isn't done. See `D_simple_setup`.
+- **`setup` and `uninstall` stay simple on purpose,** as their reader runs them as root: from top to bottom, a comment for each step, no options, no undo, nothing for older versions, and no function but `stop`. What would need more goes into `docs/` as a command, or isn't done. See `D_simple_setup`.
 - **Whatever a review or a host finds gets a test that was seen to fail.**
 - **Commit to master when a piece of work is done; push only when asked.**
 
@@ -74,6 +76,7 @@ changes there, it changes here.
 - `tests/bin/check` — the gate, which CI runs. The tests need herdr-core 0.1.23, in a throwaway VM and never on a computer of anybody's: see `design/testing.md`.
 - `ruff check . && ruff format --check . && mypy && design/verify_design_tripwires.sh` — what of it needs no herdr-core.
 - `ruff format .` — format the code.
+- `docs/_config.yml` — its head has the command that shows the manual before it is pushed; `.github/workflows/pages.yml` publishes it.
 - `sudo ./setup ['KEY']`, `sudo ./uninstall` — on a throwaway host only, never on a computer of anybody's (`design/testing.md`).
 
 ## Maintenance of this file

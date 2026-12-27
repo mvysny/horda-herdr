@@ -6,12 +6,12 @@ Android isn't tried: there is none here.
 
 ## Before
 
-- `setup` as in the README. If the host has an older one, also by its old name, `horda-phone`: `sudo ./setup remove` with
+- `docs/setup.md`, step by step: is anything missing there? If the host has an older one, also by its old name, `horda-phone`: `sudo ./setup remove` with
   the `setup` of that version, up to ed2cf64.
 - Each VM that is to be seen needs herdr-core 0.1.23 or newer, and lingering for its user, else its terminals end when the
   phone leaves (`R_protocol`).
 - For a full picture: one VM with a terminal in one of its projects, and one with projects and no terminal.
-- **If it goes badly,** the two commands under "If the phone is lost" in the README shut it out at once.
+- **If it goes badly,** the two commands under "If the phone is lost" in `docs/use.md` shut it out at once.
 
 ## The projects' empty spaces
 
@@ -27,7 +27,7 @@ On trial, see "An empty space" in `D_layout`.
 
 What follows from it:
 
-- **Shown, and useful:** keep it; `D_layout` and the README lose "on trial" and "still to be tried".
+- **Shown, and useful:** keep it; `D_layout` and `docs/use.md` lose "on trial" and "not yet".
 - **Taken away, but their folders are kept:** as good, says the owner.
 - **Taken away and forgotten:** take it out again, or one space for each VM alone, below.
 - **Too many:** fewer, those with a terminal or a commit lately.
@@ -50,4 +50,4 @@ What follows from it:
 - `refused: unknown_method`, after `asks` and a name: a method that was cut and is needed after all.
 - `web: its projects weren't found`, `a bug`, any other `refused`: to be looked into.
 
-What the app does goes into `R_herdr_mobile`; then this file goes, and with it what the README says of a prototype.
+What the app does goes into `R_herdr_mobile`; then this file goes, and with it what the README and `docs/index.md` say of a prototype.

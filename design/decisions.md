@@ -43,13 +43,13 @@ one before was 172 lines, with `install`, `log` and `remove`, a backup of sshd's
 the worst that the review found was in it: as root it wrote into a home that the program's user could change. Now that
 user has its home, and root leaves it alone, so there is nothing to get wrong there.
 
-Why not commands in the README alone: half of them pasted, or an error overlooked, may leave a user whom sshd doesn't tie
+Why not commands in the manual alone: half of them pasted, or an error overlooked, may leave a user whom sshd doesn't tie
 to the program; the script stops, and lets the phone in last. Why not everything in that user's home, with
 `restrict,command=` before the phone's key and no file of sshd's: a hole in the program could then change the program or add a
 key with a shell, for good. Why doesn't it put its key into the Gateway's list: that file is the Gateway's, whose own setup
 checks what gets in. The price: that is one more command.
 
-Why is the removal a script of its own: as six commands in the README, it was as easy to get wrong as the setup, and their
+Why is the removal a script of its own: as six commands in the manual, it was as easy to get wrong as the setup, and their
 order counts, as the user must stay tied to the program until it is gone (the owner's call, 2026-12-27). It takes its line
 out of the Gateway's list, which can only shut somebody out. It deletes a home as root, so only the one that
 `setup` made.
@@ -91,7 +91,7 @@ number would be a guess.
 
 **A phone** gets a program of its own for each connection, each with its own limit of memory but none for all of them
 together. Only whoever has the phone's key can do that, who has a shell in every VM already; so a stolen key could wear the
-host down, though not get into it, until the key is taken away (README.md, "If the phone is lost"). sshd ends the connection of a
+host down, though not get into it, until the key is taken away (`docs/use.md`, "If the phone is lost"). sshd ends the connection of a
 phone that is gone without a word, so none pile up by accident. Why not a limit of systemd's for the user: one more
 file that `setup` puts there as root, to be read and to be removed, against somebody who can do worse in the VMs. It is what
 to add if it ever happens.
