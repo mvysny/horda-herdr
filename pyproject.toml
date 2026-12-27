@@ -1,0 +1,4 @@
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-include = ["horda-phone"]

@@ -1,0 +1,143 @@
+#!/bin/sh
+# Puts horda-phone on a host that has Horda's Gateway, and lets one phone in. Run it with sudo, from the
+# folder that has horda-phone:
+#
+#   sudo ./setup install 'THE PHONE'S PUBLIC KEY'
+#   sudo ./setup log                                  what the phone asked for
+#   sudo ./setup remove                               takes everything away again
+#
+# It makes the user `horda-phone`, outside of the group libvirt, whom sshd ties to the program whatever a
+# login asks for, and makes the program a Client of the Gateway, with a key of its own.
+set -eu
+LC_ALL=C
+export LC_ALL
+
+NAME=horda-phone
+PROGRAM=/usr/local/bin/horda-phone
+SSHD=/etc/ssh/sshd_config.d/11-horda-phone.conf
+KEYS=/etc/ssh/horda_phone_authorized_keys
+STATE=/var/lib/horda-phone
+GATEWAY=/usr/local/bin/horda-gateway
+CLIENTS=/etc/ssh/horda_authorized_keys
+
+die() { echo "setup: $*" >&2; exit 1; }
+say() { printf '* %s\n' "$*"; }
+root() { [ "$(id -u)" -eq 0 ] || die "needs root: run it with sudo"; }
+
+sshd_unit() {
+    for each in sshd ssh; do
+        if systemctl -q is-active "$each.service"; then echo "$each.service"; return; fi
+    done
+    die "sshd doesn't run on this host"
+}
+
+# --- install, log, remove -------------------------------------------------------------------------
+
+install_it() {
+    root
+    [ $# -eq 1 ] || die "usage: sudo ./setup install 'KEY'"
+    key=$1
+    [ -x "$GATEWAY" ] && [ -e "$CLIENTS" ] || die "this host has no Gateway"
+    [ "$(printf '%s\n' "$key" | wc -l)" -eq 1 ] || die "the key has to be one line"
+    printf '%s\n' "$key" | grep -Eq '^(ssh-|ecdsa-|sk-)[A-Za-z0-9@.-]+ [A-Za-z0-9+/=]+( |$)' ||
+        die "that is no public key"
+    fingerprint=$(printf '%s\n' "$key" | ssh-keygen -l -f -) || die "that is no public key"
+    if command -v tailscale >/dev/null &&
+            tailscale debug prefs 2>/dev/null | grep -q '"RunSSH": *true'; then
+        die "Tailscale's own ssh server is on, and would answer in sshd's place"
+    fi
+    unit=$(sshd_unit)
+
+    say "Installing $PROGRAM"
+    install -m 755 "$(dirname "$0")/horda-phone" "$PROGRAM"
+
+    # Before the user, who so never exists without it.
+    say "Writing $SSHD, which ties the user $NAME to it"
+    cat > "$SSHD" <<END
+# Written by the setup of horda-phone. Its \`setup remove\` deletes it.
+Match User $NAME
+  ForceCommand $PROGRAM
+  AuthorizedKeysFile $KEYS
+  AuthenticationMethods publickey
+  AuthorizedKeysCommand none
+  TrustedUserCAKeys none
+  DisableForwarding yes
+  PermitTTY no
+  PermitUserRC no
+  ClientAliveInterval 15
+  ClientAliveCountMax 4
+END
+    chmod 644 "$SSHD"
+    undo() { rm -f "$SSHD"; die "$*; $SSHD is removed again"; }
+    sshd -t || undo "sshd doesn't take the file"
+    effective=$(sshd -T -C "user=$NAME,host=localhost,addr=127.0.0.1")
+    for want in "ForceCommand $PROGRAM" "AuthorizedKeysFile $KEYS" \
+            "AuthenticationMethods publickey" "AuthorizedKeysCommand none" \
+            "TrustedUserCAKeys none" "DisableForwarding yes"; do
+        echo "$effective" | grep -Fqix "$want" || undo "sshd's other files keep '$want' from holding"
+    done
+    if echo "$effective" | grep -Eqi '^allow(users|groups) '; then
+        echo "setup: sshd has AllowUsers or AllowGroups: they have to let $NAME in" >&2
+    fi
+    systemctl reload "$unit"
+
+    if ! getent passwd "$NAME" >/dev/null; then
+        say "Creating the user $NAME"
+        useradd --system --no-create-home --home-dir "$STATE" --shell /bin/sh "$NAME"
+        # A password that nothing matches, as sshd may refuse a user whose password is locked.
+        usermod -p '*' "$NAME"
+    fi
+    install -d -m 700 -o "$NAME" -g "$NAME" "$STATE"
+    [ -e "$STATE/id_ed25519" ] || ssh-keygen -q -t ed25519 -N '' -C "$NAME" -f "$STATE/id_ed25519"
+    for each in /etc/ssh/ssh_host_*_key.pub; do
+        echo "localhost $(cut -d' ' -f1,2 "$each")"
+    done > "$STATE/known_hosts"
+    chown "$NAME:$NAME" "$STATE"/*
+
+    say "Letting the phone in: $fingerprint"
+    printf '%s\n' "$key" > "$KEYS"
+    chmod 644 "$KEYS"
+
+    say "Making it a Client of the Gateway, in $CLIENTS"
+    # After an editor that left the last line without an end, the key would become part of that line.
+    if [ -n "$(tail -c 1 "$CLIENTS")" ]; then echo >> "$CLIENTS"; fi
+    grep -Fqxf "$STATE/id_ed25519.pub" "$CLIENTS" || cat "$STATE/id_ed25519.pub" >> "$CLIENTS"
+    if command -v restorecon >/dev/null; then
+        restorecon -R "$PROGRAM" "$SSHD" "$KEYS" "$CLIENTS" "$STATE"
+    fi
+
+    echo
+    echo "In Herdr Mobile, add a machine: this host's address, port 22, the user $NAME, your key."
+    echo "The fingerprint that it shows has to be one of these:"
+    for each in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f "$each"; done
+}
+
+remove_it() {
+    root
+    if [ -e "$STATE/id_ed25519.pub" ]; then
+        say "Taking its key out of $CLIENTS"
+        kept=$(mktemp)
+        grep -Fvxf "$STATE/id_ed25519.pub" "$CLIENTS" > "$kept" || true
+        # Into the file as it is, which keeps its owner, its mode and its label.
+        cat "$kept" > "$CLIENTS"
+        rm -f "$kept"
+    fi
+    say "Deleting the user $NAME, $STATE and the rest"
+    # The keys first: with sshd's file gone, the user would no longer be tied to the script.
+    rm -f "$KEYS"
+    pkill -u "$NAME" || true
+    if getent passwd "$NAME" >/dev/null; then
+        for _ in 1 2 3 4 5; do userdel "$NAME" 2>/dev/null && break; sleep 1; done
+    fi
+    getent passwd "$NAME" >/dev/null && die "the user $NAME is still there: run this again"
+    rm -rf "$STATE"
+    rm -f "$SSHD" "$PROGRAM"
+    systemctl reload "$(sshd_unit)"
+}
+
+case ${1:-} in
+    install) shift; install_it "$@" ;;
+    log) root; journalctl -t horda-phone -o short-iso --no-pager -n 200 ;;
+    remove) remove_it ;;
+    *) sed -n '2,/^set/{/^set/!s/^# \{0,1\}//p;}' "$0"; exit 1 ;;
+esac
