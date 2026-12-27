@@ -1,7 +1,9 @@
 #!/bin/sh
 # Puts horda-herdr on this host, or a newer one in its place, and lets one phone in:
 #
-#   sudo ./setup 'THE PHONE KEY'
+#   sudo ./setup ['THE PHONE KEY']
+#
+# Without a key it is all ready but for the phone: nobody can log in, or the phone that could still can.
 #
 # Simple on purpose, so that you can read it before you run it as root. It goes from top to bottom, and
 # stops at the first thing that is wrong. As root it touches nothing in the home of the user horda-herdr:
@@ -14,13 +16,14 @@ stop() { echo "setup: $*" >&2; exit 1; }
 
 # --- Checks, before anything is changed ---
 
-[ $# -eq 1 ] || stop "usage: sudo ./setup 'THE PHONE KEY'"
-key=$1
+[ $# -le 1 ] || stop "usage: sudo ./setup ['THE PHONE KEY']"
 [ "$(id -u)" -eq 0 ] || stop "needs root: run it with sudo"
-# One line, which starts with the kind of the key: options before it would be rules for this host.
-[ "$(printf '%s\n' "$key" | wc -l)" -eq 1 ] || stop "the key has to be one line"
-printf '%s\n' "$key" | grep -Eq '^(ssh|ecdsa|sk)-[^ ]+ [A-Za-z0-9+/=]+( |$)' || stop "that is no public key"
-printf '%s\n' "$key" | ssh-keygen -l -f - >/dev/null || stop "a part of the public key is missing"
+if [ $# -eq 1 ]; then
+    # One line, which starts with the kind of the key: options before it would be rules for this host.
+    [ "$(printf '%s\n' "$1" | wc -l)" -eq 1 ] || stop "the key has to be one line"
+    printf '%s\n' "$1" | grep -Eq '^(ssh|ecdsa|sk)-[^ ]+ [A-Za-z0-9+/=]+( |$)' || stop "that is no public key"
+    printf '%s\n' "$1" | ssh-keygen -l -f - >/dev/null || stop "a part of the public key is missing"
+fi
 # Tailscale may have an ssh server of its own, which would let logins in past the rules of sshd.
 if tailscale debug prefs 2>/dev/null | grep -q '"RunSSH": *true'; then
     stop "Tailscale's own ssh server is on: tailscale set --ssh=false"
@@ -42,7 +45,7 @@ install -m 644 sshd.conf /etc/ssh/sshd_config.d/11-horda-herdr.conf
 holds=$(sshd -T -C user=horda-herdr,host=localhost,addr=::1) || stop "sshd doesn't take sshd.conf"
 grep '^  [A-Z]' sshd.conf | while read -r line; do
     printf '%s\n' "$holds" | grep -Fqix "$line" ||
-        stop "another file in /etc/ssh keeps this from holding: $line. Mend that, or remove horda-herdr, see README.md"
+        stop "another file in /etc/ssh keeps this from holding: $line. Mend that, or run ./uninstall"
 done
 systemctl reload sshd 2>/dev/null || systemctl reload ssh
 
@@ -60,12 +63,14 @@ runuser -u horda-herdr -- test -e "$home/id_ed25519" ||
 
 # --- The phone's key, last: until here nobody can log in ---
 
-printf '%s\n' "$key" > /etc/ssh/horda_herdr_authorized_keys
+keys=/etc/ssh/horda_herdr_authorized_keys
+[ $# -eq 0 ] || printf '%s\n' "$1" > "$keys"
 
 echo "Done. Now let horda-herdr into the Gateway, with the Gateway's own setup and this key:"
 echo
 runuser -u horda-herdr -- ssh-keygen -y -f "$home/id_ed25519"
 echo
-echo "Then add a machine in Herdr Mobile: this host's address and the user horda-herdr."
+[ -e "$keys" ] || echo "No phone can log in yet: once you have its key, sudo ./setup 'THE PHONE KEY'"
+echo "In Herdr Mobile, add a machine: this host's address and the user horda-herdr."
 echo "The fingerprint that it shows has to be one of these:"
 for each in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f "$each"; done

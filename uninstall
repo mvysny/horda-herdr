@@ -1,0 +1,37 @@
+#!/bin/sh
+# Takes horda-herdr off this host again: sudo ./uninstall
+#
+# Simple on purpose, as setup is. The order counts: nobody may log in as a user who isn't tied to the program any
+# more, so what ties horda-herdr to it goes only once that user is gone. If it stops halfway, run it again.
+set -eu
+home=/var/lib/horda-herdr
+stop() { echo "uninstall: $*" >&2; exit 1; }
+
+[ $# -eq 0 ] || stop "usage: sudo ./uninstall"
+[ "$(id -u)" -eq 0 ] || stop "needs root: run it with sudo"
+
+# The phone's key: from here on it can't log in.
+rm -f /etc/ssh/horda_herdr_authorized_keys
+
+# The user, with its home, but only if that is the one that setup made.
+if id horda-herdr >/dev/null 2>&1; then
+    [ "$(getent passwd horda-herdr | cut -d: -f6)" = "$home" ] || stop "the home of horda-herdr isn't $home"
+    # Ends the phone's connection, and all else of that user's, before the user can go.
+    pkill -KILL -u horda-herdr || true
+    timeout 10 pidwait -u horda-herdr || true
+    # Says that there is no mail spool, which is fine.
+    userdel --remove horda-herdr
+fi
+
+# What tied the user to the program, and the program.
+rm -f /etc/ssh/sshd_config.d/11-horda-herdr.conf /usr/local/bin/horda-herdr
+# The service is called sshd on Fedora, and ssh on Ubuntu. One that is off reads its settings once it starts.
+for each in sshd ssh; do
+    if systemctl -q is-active "$each"; then systemctl reload "$each"; break; fi
+done
+
+# Its key in the Gateway's list, by the name that setup gave it.
+clients=/etc/ssh/horda_authorized_keys
+[ ! -e "$clients" ] || sed -i '/ horda-herdr$/d' "$clients"
+
+echo "Done. horda-herdr is gone; the Gateway and the VMs are as they were."

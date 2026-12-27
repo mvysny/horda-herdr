@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 python3 -m pytest -q
 python3 -m mypy
 if command -v shellcheck >/dev/null; then
-    shellcheck setup tests/bin/check tests/bin/get-herdr-core
+    shellcheck setup uninstall tests/bin/check tests/bin/get-herdr-core
 else
     echo "tests/bin/check: no shellcheck here, CI runs it" >&2
 fi

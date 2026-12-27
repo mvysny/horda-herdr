@@ -1,11 +1,11 @@
-"""`setup` itself, with a real sshd to ask and the real users of the computer that this runs on. So only as root, and
+"""`setup` and `uninstall` themselves, with a real sshd to ask and the real users of the computer that this runs on. So only as root, and
 only where HORDA_HERDR_THROWAWAY says that the computer is one to break, as in CI: design/testing.md."""
 
 import grp
 import os
 import pwd
-import re
 import subprocess
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -22,6 +22,7 @@ PROGRAM = Path("/usr/local/bin/horda-herdr")
 SSHD = Path("/etc/ssh/sshd_config.d/11-horda-herdr.conf")
 KEYS = Path("/etc/ssh/horda_herdr_authorized_keys")
 OTHERS = Path("/etc/ssh/sshd_config.d/05-others.conf")
+CLIENTS = Path("/etc/ssh/horda_authorized_keys")
 
 
 class Setup:
@@ -37,15 +38,19 @@ class Setup:
         (self.bin / name).write_text(f"#!/bin/sh\n{script}\n")
         (self.bin / name).chmod(0o755)
 
-    def run(self, *args: str, umask: int = 0o022) -> subprocess.CompletedProcess[str]:
+    def run(self, *args: str, script: str = "setup", umask: int = 0o022) -> subprocess.CompletedProcess[str]:
         env = {"PATH": f"{self.bin}:/usr/bin:/usr/sbin"}
-        command = [str(HERE / "setup"), *args]
+        command = [str(HERE / script), *args]
         return subprocess.run(command, env=env, check=False, capture_output=True, text=True, umask=umask)
 
     def install(self, umask: int = 0o022) -> str:
         ran = self.run(self.key, umask=umask)
         assert ran.returncode == 0, ran.stderr
         return ran.stdout
+
+    def uninstall(self) -> None:
+        ran = self.run(script="uninstall")
+        assert ran.returncode == 0, ran.stderr
 
     def stops(self, why: str, *args: str) -> None:
         ran = self.run(*(args or [self.key]))
@@ -69,20 +74,15 @@ def as_its_user(script: str) -> bool:
     return ran.returncode == 0
 
 
-def remove() -> None:
-    """What README.md says, but for sshd."""
-    text = (HERE / "README.md").read_text()
-    for line in re.findall(r"^sudo (rm|pkill|userdel) (.*?)(?: +#.*)?$", text, re.MULTILINE):
-        subprocess.run([line[0], *line[1].split()], check=False, capture_output=True)
-
-
 @pytest.fixture
 def setup(tmp_path: Path) -> Iterator[Setup]:
-    assert nothing_is_there(), "this computer has a horda-herdr"
+    assert nothing_is_there() and not CLIENTS.exists(), "this computer has a horda-herdr, or a Gateway"
     Path("/run/sshd").mkdir(exist_ok=True)
-    yield Setup(tmp_path)
+    made = Setup(tmp_path)
+    yield made
     OTHERS.unlink(missing_ok=True)
-    remove()
+    CLIENTS.unlink(missing_ok=True)
+    made.uninstall()
     assert nothing_is_there()
 
 
@@ -171,7 +171,16 @@ def test_an_sshd_that_waits_for_a_connection_is_started(setup: Setup, tmp_path: 
     assert up.exists()
 
 
-def test_without_a_key_it_says_how(setup: Setup) -> None:
+def test_without_a_key_all_is_ready_but_for_the_phone(setup: Setup) -> None:
+    ran = setup.run()
+    assert ran.returncode == 0 and "No phone can log in yet" in ran.stdout, ran.stderr
+    assert user_exists() and PROGRAM.exists() and SSHD.exists() and not KEYS.exists()
+    assert "No phone" not in setup.install()
+    assert "No phone" not in setup.run().stdout
+    assert KEYS.read_text().strip() == setup.key, "an update without the key keeps the phone's"
+
+
+def test_two_keys_stop_it(setup: Setup) -> None:
     setup.stops("usage", *[setup.key] * 2)
     assert nothing_is_there()
 
@@ -223,3 +232,56 @@ def test_a_home_that_is_not_the_users_stops_it(setup: Setup) -> None:
     setup.stops("remove the older")
     HOME.rmdir()
     assert not KEYS.exists()
+    subprocess.run(["userdel", "horda-herdr"], check=True)
+
+
+# --- uninstall ------------------------------------------------------------------------------------
+
+
+def test_uninstall_leaves_nothing_and_the_gateways_other_clients(setup: Setup) -> None:
+    said = setup.install()
+    [own] = [line for line in said.splitlines() if line.endswith(" horda-herdr")]
+    others = f"{setup.key} horda@laptop\n{setup.key} not-horda-herdr\n"
+    CLIENTS.write_text(f"{own}\n{others}")
+    CLIENTS.chmod(0o644)
+    running = subprocess.Popen(["runuser", "-u", "horda-herdr", "--", "sleep", "1000"])
+    setup.uninstall()
+    assert nothing_is_there() and running.wait(10) != 0
+    assert CLIENTS.read_text() == others and CLIENTS.stat().st_mode & 0o777 == 0o644
+    setup.uninstall()
+
+
+def test_uninstall_waits_for_what_it_killed_to_be_gone(setup: Setup) -> None:
+    setup.install()
+    setup.program_is("pkill", '(sleep 1; exec /usr/bin/pkill "$@") >/dev/null 2>&1 &')
+    running = subprocess.Popen(["runuser", "-u", "horda-herdr", "--", "sleep", "1000"])
+    time.sleep(0.5)  # until it is that user's
+    setup.uninstall()
+    assert nothing_is_there() and running.wait(10) != 0
+
+
+def test_uninstall_keeps_the_user_tied_until_it_is_gone(setup: Setup) -> None:
+    setup.install()
+    setup.program_is("userdel", "echo 'userdel: user is in use' >&2; exit 8")
+    ran = setup.run(script="uninstall")
+    assert ran.returncode != 0 and "in use" in ran.stderr
+    assert user_exists() and SSHD.exists() and PROGRAM.exists() and not KEYS.exists()
+    (setup.bin / "userdel").unlink()
+
+
+def test_uninstall_leaves_a_user_with_another_home_alone(setup: Setup, tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    subprocess.run(["useradd", "--system", "-m", "-d", home, "horda-herdr"], check=True)
+    ran = setup.run(script="uninstall")
+    assert ran.returncode != 0 and "isn't /var/lib/horda-herdr" in ran.stderr
+    assert user_exists() and home.is_dir()
+    subprocess.run(["userdel", "horda-herdr"], check=True)
+
+
+def test_uninstall_reloads_an_sshd_that_runs_and_starts_none(setup: Setup, tmp_path: Path) -> None:
+    asked = tmp_path / "asked"
+    for active, wanted in (("ssh", ["reload ssh"]), ("none", [])):
+        setup.program_is("systemctl", f'echo "$*" >> {asked}\n[ "$1" = reload ] || [ "$3" = {active} ]')
+        asked.write_text("")
+        setup.uninstall()
+        assert [each for each in asked.read_text().splitlines() if "is-active" not in each] == wanted

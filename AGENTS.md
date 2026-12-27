@@ -54,18 +54,18 @@ changes there, it changes here.
 ## Module map
 
 - `horda-herdr` — the program, one file: `VM`, the connection to one VM's herdr-core, and `Phone`, the one to the phone with all that is put together from the VMs.
-- `setup` — puts it on a host, or a newer one in its place; `sshd.conf` — what it gives to sshd. Taking it away and its log are commands in `README.md`, which the tests of `setup` run.
-- `tests/` — what a phone sees, with a real herdr-core for each VM: `host.py`, a host made of folders, and `phone.py`, the phone; `bad_core.py`, a herdr-core that means harm; `test_setup.py`, `setup` itself, on a throwaway computer alone.
+- `setup` — puts it on a host, or a newer one in its place; `sshd.conf` — what it gives to sshd; `uninstall` — takes it off again.
+- `tests/` — what a phone sees, with a real herdr-core for each VM: `host.py`, a host made of folders, and `phone.py`, the phone; `bad_core.py`, a herdr-core that means harm; `test_setup.py`, `setup` and `uninstall` themselves, on a throwaway computer alone.
 - `trial/` — scripts that go through it as a phone does, on a host with two VMs (`design/testing.md`).
 
 ## Conventions
 
-- **Python 3.11+ on the standard library alone,** `mypy --strict`, type hints everywhere; `setup` is POSIX `sh`, as Ubuntu's is dash.
+- **Python 3.11+ on the standard library alone,** `mypy --strict`, type hints everywhere; `setup` and `uninstall` are POSIX `sh`, as Ubuntu's is dash.
 - **Docs and examples use invented names,** the VMs `web` and `phone` on the host `tower`, never anybody's own setup.
 - **The words:** a *host* runs the VMs; a *Client* is a program that asks a Gateway, as this one and Horda do; a *core* is a herdr-core.
 - **The formats of Horda's labels are Horda's:** `horda_group` and `horda_program`, see `horda/herdr.py` there. Without them it goes by folders.
 - **What a project is, is Horda's too:** `FIND_PROJECTS` follows `LIST_COMMAND` of `horda/folders.py` there.
-- **`setup` stays simple on purpose,** as its reader runs it as root: from top to bottom, a comment for each step, no options, no undo, nothing for older versions, and no function but `stop`. What would need more goes into `README.md` as a command, or isn't done. See `D_simple_setup`.
+- **`setup` and `uninstall` stay simple on purpose,** as their reader runs them as root: from top to bottom, a comment for each step, no options, no undo, nothing for older versions, and no function but `stop`. What would need more goes into `README.md` as a command, or isn't done. See `D_simple_setup`.
 - **Whatever a review or a host finds gets a test that was seen to fail.**
 - **Commit to master when a piece of work is done; push only when asked.**
 
@@ -74,7 +74,7 @@ changes there, it changes here.
 - `tests/bin/check` — the gate, which CI runs. The tests need herdr-core 0.1.23, in a throwaway VM and never on a computer of anybody's: see `design/testing.md`.
 - `ruff check . && ruff format --check . && mypy && design/verify_design_tripwires.sh` — what of it needs no herdr-core.
 - `ruff format .` — format the code.
-- `sudo ./setup 'KEY'` — on a throwaway host only, never on a computer of anybody's (`design/testing.md`).
+- `sudo ./setup ['KEY']`, `sudo ./uninstall` — on a throwaway host only, never on a computer of anybody's (`design/testing.md`).
 
 ## Maintenance of this file
 

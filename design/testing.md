@@ -18,9 +18,12 @@ options and the real Gateway do is tried on the host below, and with a real phon
   `git-core`: `tar c . | vm.sh ssh NAME 'mkdir -p hh && tar x -C hh'`, then `HERDR_CORE=… tests/bin/check` in there.
 - **A VM that means harm** has `bad_core.py` in the place of its herdr-core, `VM.core_goes_bad`: a list of what it says
   or does, to which a new one is added first.
-- **`setup` is tested for real,** with the users and the sshd of the computer that it runs on, so only as root and with
+- **`setup` and `uninstall` are tested for real,** with the users and the sshd of the computer that it runs on, so only as root and with
   `HORDA_HERDR_THROWAWAY=yes`, as in CI's container; elsewhere it is skipped. In a VM, Fedora's or Ubuntu's:
   `sudo env HORDA_HERDR_THROWAWAY=yes python3 -m pytest tests/test_setup.py`.
+- **On Ubuntu too:** all of it was run on 26.04 on 2026-12-27, and by hand the README's steps, with a VM inside, down to
+  `uninstall` while a phone was connected. CI has Fedora alone. In a VM of `vm.sh`'s, move libvirt's network first
+  (`libvirt-vms`), as the first login through the Gateway starts libvirt, whose own network then cuts the VM off.
 - **The program's waits are shorter there:** `SECONDS` in `tests/host.py`.
 - **What it logged** is shown with a test that failed.
 

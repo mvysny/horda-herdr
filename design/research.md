@@ -41,6 +41,7 @@ herdr-core does with a terminal, and Horda with herdr-core, is in Horda's own `d
 - No method or event tells a client of folders or projects: a folder comes only with a terminal, or with a space of the layout. **[docs, `released.openrpc.json` at d8bfa75]**
 - A name is 1 to 32 of `a-z 0-9 - _ .`, and may not look like an id. **[verified 2026-12-27, 0.1.23]**
 - A core needs no systemd: with a `HOME` and an `XDG_RUNTIME_DIR` of its own it runs beside others, also as root, and `server stop` ends it with its terminals. **[verified 2026-12-27, 0.1.23, Fedora 45]**
+- Without lingering for its user, systemd ends the core with its terminals 10 seconds after that user's last login ended: one that the phone started was gone, `stopped_by_restart`, and with `loginctl enable-linger` it lived on. The core tries to turn it on itself, which Fedora refused over ssh, and `hc run` warns. **[verified 2026-12-27, 0.1.23, Fedora 45; docs, herdr-core's `docs/machines.md`]**
 - The schema has the type of each field of a terminal, and a released one never changes: fields are only added. **[docs, `released.openrpc.json` and `schema/README.md` at d8bfa75]**
 - A frame has at most 16 MiB, and a document 1 MiB. A viewer that is more than 4 MiB behind gets the screen anew, not the backlog. **[docs, same]**
 - `doc.set` with a version that isn't the current one is a `conflict`; the client reads again and retries. **[docs; verified 2026-12-27]**

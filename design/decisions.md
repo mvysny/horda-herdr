@@ -36,7 +36,7 @@ of Horda: it has to work while the computer that Horda runs on sleeps.
 Why doesn't Horda connect to it as well: Horda reaches each VM's core through the Gateway already, needs more than
 terminals, and this would no longer be optional. Asked and put off by the owner, 2026-12-27, until this is built.
 
-## D_simple_setup — Why a `setup` that can do so little, rather than one that also removes, repairs and undoes, or none?
+## D_simple_setup — Why a `setup` and an `uninstall` that can do so little, rather than one that also repairs and undoes, or none?
 
 It runs as root, so whoever installs this has to read it, and will only if it is short (the owner's call, 2026-12-27). The
 one before was 172 lines, with `install`, `log` and `remove`, a backup of sshd's file and a way from older versions, and
@@ -47,8 +47,15 @@ Why not commands in the README alone: half of them pasted, or an error overlooke
 to the program; the script stops, and lets the phone in last. Why not everything in that user's home, with
 `restrict,command=` before the phone's key and no file of sshd's: a hole in the program could then change the program or add a
 key with a shell, for good. Why doesn't it put its key into the Gateway's list: that file is the Gateway's, whose own setup
-checks what gets in. The price: that is one more command, and where sshd refuses `sshd.conf`, the user has to take the file
-away by hand.
+checks what gets in. The price: that is one more command.
+
+Why is the removal a script of its own: as six commands in the README, it was as easy to get wrong as the setup, and their
+order counts, as the user must stay tied to the program until it is gone (the owner's call, 2026-12-27). It takes its line
+out of the Gateway's list, which can only shut somebody out. It deletes a home as root, so only the one that
+`setup` made.
+
+Why does `setup` do without the phone's key: Herdr Mobile shows it only once its first connection was refused (the owner,
+2026-12-27), and all else can be ready by then. Without a key it leaves the one that is there, so an update needs none.
 
 ## D_list_of_methods — Why refuse all methods but a few, when whoever types into a terminal has a shell anyway?
 
@@ -84,7 +91,7 @@ number would be a guess.
 
 **A phone** gets a program of its own for each connection, each with its own limit of memory but none for all of them
 together. Only whoever has the phone's key can do that, who has a shell in every VM already; so a stolen key could wear the
-host down, though not get into it, until the key is taken away (README.md, "To remove it"). sshd ends the connection of a
+host down, though not get into it, until the key is taken away (README.md, "If the phone is lost"). sshd ends the connection of a
 phone that is gone without a word, so none pile up by accident. Why not a limit of systemd's for the user: one more
 file that `setup` puts there as root, to be read and to be removed, against somebody who can do worse in the VMs. It is what
 to add if it ever happens.

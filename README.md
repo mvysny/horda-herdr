@@ -14,38 +14,46 @@ phone ──ssh as horda-herdr, the phone's key──▶ sshd on the host
 ```
 
 **It is a prototype,** tried with an iPhone on a host made for that. Don't put it on a host that you care about
-yet: see `design/ideas/before-a-real-host.md`.
+yet: see `design/ideas/try-on-a-real-phone.md`.
 
 ## What it needs
 
 - A host with the Gateway set up, and herdr-core 0.1.23 or newer in each VM that is to be on the phone.
   VMs without it are left out.
+- In each of these VMs, `sudo loginctl enable-linger $USER`, once, as the user whom the Gateway logs in as. Else its terminals
+  end some seconds after the last login does, such as when the phone goes to sleep.
 - The host's sshd has to run: `setup` doesn't start one that is off.
 - The phone has to reach it, in the same network or through a VPN such as Tailscale, whose own ssh server has to
   be off.
 
 ## Set it up
 
-Herdr Mobile shows its public key. The command that it shows with it isn't for here. On the host, in a checkout of
-this repository:
+On the host, in a checkout of this repository:
 
 ```
-sudo ./setup 'ssh-ed25519 AAAA… herdr-mobile'
+sudo ./setup
 ```
 
 `setup` is short and simple on purpose: read it first, and `sshd.conf`, which it puts into sshd's settings. It copies
-the program, makes the user `horda-herdr` and lets the phone in. At the end it prints that user's own key, which goes
-to the Gateway's setup, in a checkout of the Gateway:
+the program and makes the user `horda-herdr`, as whom nobody can log in yet. At the end it prints that user's own key,
+which goes to the Gateway's setup, in a checkout of the Gateway:
 
 ```
 sudo ./setup $USER 'ssh-ed25519 AAAA… horda-herdr'
 ```
 
 In Herdr Mobile, add a machine: the host's address, its ssh port and the user `horda-herdr`. The fingerprint
-that the phone shows has to be one of those that `setup` printed.
+that the phone shows has to be one of those that `setup` printed. The first connection is refused; then the app shows
+its public key, which you let in. The command that it shows with it isn't for here:
 
-**An update** is the first command again, in a newer checkout: read what changed, `git diff`, before. With the key of
-another phone, that one takes the place of the first.
+```
+sudo ./setup 'ssh-ed25519 AAAA… herdr-mobile'
+```
+
+Let it in before you try again: sshd shuts out an address for a while that is refused time after time.
+
+**An update** is `sudo ./setup` again, in a newer checkout: read what changed, `git diff`, before. The phone's key stays;
+with the key of another phone, that one takes its place.
 
 **The log** says what the phone asked for, by name, never what was typed:
 
@@ -53,18 +61,14 @@ another phone, that one takes the place of the first.
 sudo journalctl -t horda-herdr
 ```
 
-**To remove it,** in this order, so that nobody can log in as a user who isn't tied to the program any more:
+**If the phone is lost,** this shuts it out and ends its connection:
 
 ```
-sudo rm /etc/ssh/horda_herdr_authorized_keys    # the phone's key: it can't log in again
-sudo pkill -u horda-herdr                       # ends its connection
-sudo userdel --remove horda-herdr
-sudo rm /etc/ssh/sshd_config.d/11-horda-herdr.conf /usr/local/bin/horda-herdr
-sudo systemctl reload sshd                      # ssh on Ubuntu
-sudoedit /etc/ssh/horda_authorized_keys         # the Gateway's list: delete the line that ends with horda-herdr
+sudo rm /etc/ssh/horda_herdr_authorized_keys
+sudo pkill -KILL -u horda-herdr
 ```
 
-The first two alone shut out a phone that is lost.
+**To remove horda-herdr,** also from the Gateway's list, `sudo ./uninstall`. It is as short, to be read before.
 
 ## Where the terminals come from
 
