@@ -6,6 +6,5 @@ In this order.
    `tests/test_gateway.py` and `tests/test_setup.py`.
    - A VM may name a terminal as another VM does. Only its folder says whose it is, also where the phone shows no folder.
    - What Herdr Mobile does when the connection to one VM comes and goes, as with a VM that is cut off again and again.
-2. **With Horda:** its terminals in the spaces of its groups, by the label `horda_group`.
-3. **On the phone,** what wasn't tried: the program since it was cut down, the app killed and started again, a terminal ended in the app, a night's sleep.
+2. **On the phone,** what wasn't tried: the program since it was cut down, the app killed and started again, a terminal ended in the app, a night's sleep.
    And Android.

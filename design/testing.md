@@ -27,18 +27,24 @@ options and the real Gateway do is tried on the host below, and with a real phon
 ## The host with two VMs
 
 `host.sh` of the skill `libvirt-vms`, which is not in this repository, makes a host that is a VM with the VMs `web`
-and `phone` inside. One is there already, `phone-pipe`, with the snapshot `with-projects`: horda-herdr, the Gateway,
+and `phone` inside. One is there already, `phone-pipe`, with the snapshot `with-horda`: horda-herdr, the Gateway,
 herdr-core 0.1.23 and git projects in both VMs, a `shop` in each. On 2026-12-27:
 
 - **After it starts, start the VMs too:** `host.sh start phone-pipe web`, then `phone`. Terminals don't survive that;
   `~/.local/bin/herdr-core run --bg --name shop-agent --cwd ~/projects/shop -- ~/.local/bin/stand-in-agent` makes one that
   asks a question, waits for the answer and says so by OSC 7501, as an agent does.
 - **Put this checkout on it:** `tar c horda-herdr setup sshd.conf trial | vm.sh ssh phone-pipe 'tar x -C ~/hh'`, then
-  `sudo ./setup "$(cat ~/ph.pub)"` in `~/hh` there, and the key that it prints to `sudo ~/gw/setup $USER 'KEY'`. The
-  snapshot has an older one, which its own `sudo ./setup remove` takes away first.
+  `sudo ./setup "$(cat ~/ph.pub)"` in `~/hh` there. The Gateway there has its key already; for a new one, the key that
+  `setup` prints goes to `sudo ~/gw/setup $USER 'KEY'`.
 - **`~/as-phone` there logs in through its sshd** with that key, as a phone does: the COMMAND of the scripts below.
 - **A phone reaches it** through a port of the computer that runs all this: `ssh -N -L 0.0.0.0:2201:127.0.0.1:2201`
   from there to where `vm.sh` runs, whose list says the port.
+- **The real Horda runs there too,** without a screen, as another Client of that Gateway: `~/horda` is its branch
+  `worktree-herdr`, the only one whose terminals are herdr-core's, and `python3 ~/t/drive.py open=notes new show` opens
+  terminals in its window. `python3 ~/t/look.py 8` prints the phone's spaces with each terminal's folder and labels. So its
+  groups were seen to be the phone's spaces: a project's, also for a terminal that a `cd` took to another project or that
+  runs lazygit; a worktree's own; one with a space and an accent in its name; the VM's own, also for a terminal in `/srv`; and
+  one that the phone had renamed.
 - **Don't `pkill -f` a name that is in your own ssh command:** it ends that too.
 
 ## The scripts
