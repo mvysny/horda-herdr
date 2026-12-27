@@ -1,0 +1,14 @@
+#!/bin/bash
+# Everything that must be green: tests, types, scripts, lint, docs.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+python3 -m pytest -q
+python3 -m mypy
+if command -v shellcheck >/dev/null; then
+    shellcheck setup tests/bin/check tests/bin/get-herdr-core
+else
+    echo "tests/bin/check: no shellcheck here, CI runs it" >&2
+fi
+ruff check .
+ruff format --check .
+design/verify_design_tripwires.sh

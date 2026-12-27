@@ -1,11 +1,17 @@
 # No [project] table: horda-herdr is one file, which `setup` copies. This only configures the tools.
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+
 [tool.ruff]
 line-length = 110
 target-version = "py311"
-extend-include = ["horda-herdr"]
+extend-include = ["horda-herdr", "tests/bin/ssh"]
 
 [tool.mypy]
 strict = true
-files = ["horda-herdr", "trial"]
+files = ["horda-herdr", "trial", "tests"]
+mypy_path = "tests"
+explicit_package_bases = true
 scripts_are_modules = true

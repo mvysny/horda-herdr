@@ -1,22 +1,36 @@
 # Testing
 
-How horda-herdr is tried on a real host, and what a session needs to know before that. Not here: the
-style of tests (`AGENTS.md`), what one helper does (its doc comment).
+How horda-herdr is tested without a host and tried on a real one, and what a session needs to know before
+that. Not here: what one helper does (its doc comment).
 
 ---
+
+## The tests, without a host
+
+`tests/bin/check` runs the program itself, between a phone (`tests/phone.py`) and VMs that are folders, each with
+a real herdr-core. Only ssh, and with it the Gateway, is a stand-in: `tests/bin/ssh`. So what sshd, `setup`, ssh's
+options and the real Gateway do is tried on the host below, and with a real phone.
+
+- **They need a herdr-core,** on the `PATH` or named by `HERDR_CORE`. No distribution has it, so it goes into a
+  throwaway VM and CI alone: `tests/bin/get-herdr-core FOLDER` downloads the one that the program was written after,
+  and checks its hash.
+- **In a VM,** a Fedora of `vm.sh`'s (the skill `libvirt-vms`) with `python3-pytest`, `python3-mypy`, `ruff` and
+  `git-core`: `tar c . | vm.sh ssh NAME 'mkdir -p hh && tar x -C hh'`, then `HERDR_CORE=… tests/bin/check` in there.
+- **The program's waits are shorter there:** `SECONDS` in `tests/host.py`.
+- **What it logged** is shown with a test that failed.
 
 ## The host with two VMs
 
 `host.sh` of the skill `libvirt-vms`, which is not in this repository, makes a host that is a VM with the VMs `web`
-and `phone` inside. One is there already, `phone-pipe`, with the snapshot `two-vms-with-shim`: the Gateway,
+and `phone` inside. One is there already, `phone-pipe`, with the snapshot `with-horda-herdr`: horda-herdr, the Gateway,
 herdr-core 0.1.23 and git projects in both VMs, a `shop` in each. On 2026-12-27:
 
 - **After it starts, start the VMs too:** `host.sh start phone-pipe web`, then `phone`. Terminals don't survive that;
   `~/.local/bin/herdr-core run --bg --name shop-agent --cwd ~/projects/shop -- ~/.local/bin/stand-in-agent` makes one that
   asks a question, waits for the answer and says so by OSC 7501, as an agent does.
-- **It has horda-herdr by its old name, `horda-phone`,** as a user, a program and a line in the Gateway's list. Take
-  that away before the first `install`: `sudo ./setup remove` in `~/hp` there, whose `setup` still has that name.
-- **`~/as-shim` there is the program without sshd,** for the scripts below. It has the old name too.
+- **Put this checkout on it:** `tar c horda-herdr setup trial | vm.sh ssh phone-pipe 'tar x -C ~/hh'`, then
+  `sudo ./setup install "$(cat ~/ph.pub)"` in `~/hh` there.
+- **`~/as-phone` there logs in through its sshd** with that key, as a phone does: the COMMAND of the scripts below.
 - **A phone reaches it** through a port of the computer that runs all this: `ssh -N -L 0.0.0.0:2201:127.0.0.1:2201`
   from there to where `vm.sh` runs, whose list says the port.
 - **Don't `pkill -f` a name that is in your own ssh command:** it ends that too.

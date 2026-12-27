@@ -23,7 +23,7 @@ phone it is one herdr-core; behind it are the herdr-cores of the VMs, which it r
 | `AGENTS.md` (this) | promises, invariants, the map, conventions, commands | every turn |
 | `design/decisions.md` | why this and not that — `D_` entries, FAQ-shaped | lazy |
 | `design/research.md` | what Herdr Mobile and herdr-core actually do — `R_` entries, each claim with provenance | lazy |
-| `design/testing.md` | the host with two VMs to try it on, and the trial scripts | lazy |
+| `design/testing.md` | how the tests work without a host, the host with two VMs to try it on, and the trial scripts | lazy |
 | `design/ideas/` | what comes next, one file per idea, deleted once it is done or rejected | transient |
 | the head of `horda-herdr`, doc comments | how it works; what one symbol does and why it is shaped so | at the symbol |
 
@@ -43,6 +43,7 @@ Every fact lives in exactly one of these; the others link to it.
 
 - `horda-herdr` — the program, one file: `VM`, the connection to one VM's herdr-core, and `Phone`, the one to the phone with all that is put together from the VMs.
 - `setup` — puts it on a host, takes it away, shows its log.
+- `tests/` — what a phone sees, with a real herdr-core for each VM: `host.py`, a host made of folders, and `phone.py`, the phone.
 - `trial/` — scripts that go through it as a phone does, on a host with two VMs (`design/testing.md`).
 
 ## Conventions
@@ -55,7 +56,8 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Commands
 
-- `ruff check . && ruff format --check . && mypy && design/verify_design_tripwires.sh` — the gate for now; there are no tests yet (`design/ideas/before-a-real-host.md`).
+- `tests/bin/check` — the gate, which CI runs. The tests need herdr-core 0.1.23, in a throwaway VM and never on a computer of anybody's: see `design/testing.md`.
+- `ruff check . && ruff format --check . && mypy && design/verify_design_tripwires.sh` — what of it needs no herdr-core.
 - `ruff format .` — format the code.
 - `sudo ./setup install 'KEY'` — on a throwaway host only, never on a computer of anybody's (`design/testing.md`).
 

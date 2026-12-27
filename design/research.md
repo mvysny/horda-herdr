@@ -14,6 +14,7 @@ herdr-core does with a terminal, and Horda with herdr-core, is in Horda's own `d
 - It logs in with ssh and sends one command, `sh -c 'p=$(command -v herdr-core) || p=$HOME/.local/bin/herdr-core; [ -x "$p" ] || {…; exit 127; }; exec "$p" connect'`, over a connection that it keeps. Hirte, an open-source client for the iPhone, sends the same. **[verified 2026-12-27, an iPhone; src, github.com/glattziehen/hirte, `Transport.swift`]**
 - It says `hello` with `framed` and `generation`, `events.subscribe` with no filter, and `doc.get` of `herdr-app`; then `server.status`, `terminal.attach`, also with `observe` for previews, `terminal.label`, `terminal.run` with `cwd`, `env`, `labels` and `name`, and `doc.set`. That is a quarter of an hour's recording. **[verified 2026-12-27]**
 - Ending a terminal in the app left it `killed`, so it asks for `terminal.kill`, or something that does the same. **[unverified, as it wasn't recorded]**
+- Hirte asks for `terminal.get`, `kill`, `rm`, `label`, `run`, `attach`, and for `templates.list`, whose refusal it takes for no templates; nothing in its app asks for `terminal.list`. **[src, Hirte at 8d06307, `HerdrClient.swift`, `Run.swift`, `HostSession.swift`]**
 - After it is connected again it asks for terminals by the ids that it knew, and goes on after a `not_found`. **[verified 2026-12-27]**
 - While there is no document `herdr-app`, it shows a space for each folder that terminals are in. With one, it shows the spaces of the document alone; a terminal in none of them is still in the Inbox when it needs the user. **[verified 2026-12-27]**
 - It takes a layout that somebody else wrote at once, on the `doc` event. **[verified 2026-12-27]**
@@ -31,4 +32,7 @@ herdr-core does with a terminal, and Horda with herdr-core, is in Horda's own `d
 - A terminal's id is `t`, a digit from 1 to 9, and symbols out of 30, digits and letters without vowels and `l`. **[src, `terminals.rs` `address`]**
 - Credit is for each channel, 256 KiB at first, so what is forwarded needs none of its own; events are a channel too, whose reader has to give credit. **[docs]**
 - An answer to `terminal.attach` names the channel, and its first bytes may be right behind it. **[verified 2026-12-27]**
+- No method or event tells a client of folders or projects: a folder comes only with a terminal, or with a space of the layout. **[docs, `released.openrpc.json` at d8bfa75]**
+- A name is 1 to 32 of `a-z 0-9 - _ .`, and may not look like an id. **[verified 2026-12-27, 0.1.23]**
+- A core needs no systemd: with a `HOME` and an `XDG_RUNTIME_DIR` of its own it runs beside others, also as root, and `server stop` ends it with its terminals. **[verified 2026-12-27, 0.1.23, Fedora 45]**
 - `doc.set` with a version that isn't the current one is a `conflict`; the client reads again and retries. **[docs; verified 2026-12-27]**

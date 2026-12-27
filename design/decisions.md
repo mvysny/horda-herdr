@@ -40,7 +40,9 @@ terminals, and this would no longer be optional. Asked and put off by the owner,
 
 It is no wall between the phone and the VMs. But `machine.*` and `server.*` are about the core that answers, which
 here is nobody's; what isn't understood can't be translated, an id or a folder in it would be another VM's; and a
-short list is less to read. A phone that asks for more is in the log.
+short list is less to read. On it is what Herdr Mobile was seen to ask for and what Hirte does
+(`R_herdr_mobile`), and `terminal.send` and `terminal.keys`, which type as attaching does. A phone that asks for more
+is in the log.
 
 ## D_layout — Why put herdr-app's layout together here, and write the phone's back into the VMs?
 

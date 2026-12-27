@@ -28,12 +28,15 @@ import struct
 import sys
 import syslog
 import time
+from asyncio import subprocess
+from asyncio.subprocess import Process
 from collections import deque
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Iterator
 from typing import Any
 
 STATE = "/var/lib/horda-herdr"
 """The home of `horda-herdr`: its key for the Gateway, and the host's own keys."""
+PATH = "/usr/bin:/usr/sbin"
 VERSION = "0.1.23"
 """The herdr-core that this was written after."""
 LAYOUT = "herdr-app"
@@ -58,25 +61,9 @@ LAYOUT_SECONDS = 3
 OWN_SECONDS = 15
 """How long the phone has for putting a terminal that it started into a space."""
 
-FORWARDED = {
-    f"terminal.{each}"
-    for each in (
-        *("get", "kill", "rm", "keep", "label", "read", "attach"),
-        *("send", "wait", "keys", "interrupt", "put"),
-    )
-}
+FORWARDED = {f"terminal.{each}" for each in ("get", "kill", "rm", "label", "attach", "send", "keys")}
 """What goes to the VM of its `terminal` as it is."""
-ANSWERED = {
-    "hello",
-    "events.subscribe",
-    "server.status",
-    "terminal.list",
-    "terminal.run",
-    "templates.list",
-    "machine.list",
-    "doc.get",
-    "doc.set",
-}
+ANSWERED = {"hello", "events.subscribe", "server.status", "terminal.run", "doc.get", "doc.set"}
 
 _ID = re.compile(r"t[1-9][0-9b-df-hj-km-np-tv-z]*")
 _SYMBOLS = "0123456789bcdfghjkmnpqrstvwxyz"
@@ -108,33 +95,44 @@ async def read_frame(reader: asyncio.StreamReader) -> tuple[int, int, bytes]:
     return channel, kind, await reader.readexactly(size)
 
 
-def spaces_of(layout: Any) -> list[Json]:
-    spaces = layout.get("spaces") if isinstance(layout, dict) else None
-    return [each for each in spaces if isinstance(each, dict)] if isinstance(spaces, list) else []
+def message(**words: Any) -> bytes:
+    return json.dumps({"jsonrpc": "2.0", **words}).encode()
 
 
-def terminals_in(node: Any) -> list[str]:
-    """The ids below a pane, a tab's `root`."""
-    if not isinstance(node, dict):
-        return []
-    content = node.get("content")
-    own = content.get("terminal") if isinstance(content, dict) else None
-    children = node.get("children")
-    below = [each for child in children for each in terminals_in(child)] if isinstance(children, list) else []
-    return ([own] if isinstance(own, str) else []) + below
+def dicts_in(value: Any, key: str) -> list[Json]:
+    """The list under the key, as far as it is one: of spaces, tabs or panes."""
+    found = value.get(key) if isinstance(value, dict) else None
+    return [each for each in found if isinstance(each, dict)] if isinstance(found, list) else []
 
 
-def tabs_of(space: Json) -> list[Json]:
-    tabs = space.get("tabs")
-    return [each for each in tabs if isinstance(each, dict)] if isinstance(tabs, list) else []
-
-
-def placed_in(space: Json) -> list[str]:
-    return [each for tab in tabs_of(space) for each in terminals_in(tab.get("root"))]
+def panes_of(space: Json) -> Iterator[Json]:
+    """What holds a terminal's id in it, as `terminal`."""
+    left = [tab.get("root") for tab in dicts_in(space, "tabs")]
+    while left:
+        pane = left.pop(0)
+        content = pane.get("content") if isinstance(pane, dict) else None
+        if isinstance(content, dict) and isinstance(content.get("terminal"), str):
+            yield content
+        left += dicts_in(pane, "children")
 
 
 def digest(*words: str) -> str:
     return hashlib.md5("\0".join(words).encode(), usedforsecurity=False).hexdigest()
+
+
+async def ask_gateway(request: str, *options: str, stdin: int = subprocess.DEVNULL) -> Process:
+    """All but the first go through that one's connection, see `Phone._follow_host`."""
+    return await asyncio.create_subprocess_exec(
+        *("ssh", "-F", "none", "-T", "-e", "none", "-S", f"{STATE}/{os.getpid()}.ssh"),
+        *("-i", f"{STATE}/id_ed25519", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none"),
+        *("-o", f"UserKnownHostsFile={STATE}/known_hosts", "-o", "GlobalKnownHostsFile=/dev/null"),
+        *("-o", "StrictHostKeyChecking=yes", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR"),
+        *(*options, "--", "horda@localhost", request),
+        stdin=stdin,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        limit=MOST_FRAME,
+    )
 
 
 # --- a VM -----------------------------------------------------------------------------------------
@@ -226,28 +224,15 @@ class VM:
             await asyncio.sleep(delay)
 
     async def _session(self) -> None:
-        child = await asyncio.create_subprocess_exec(
-            *self.phone.ssh,
-            "-o",
-            "ControlMaster=no",
-            "--",
-            "horda@localhost",
-            f"run {self.uuid} {CONNECT}",
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            limit=MOST_FRAME,
-        )
-        assert child.stdin and child.stdout and child.stderr
-        said = asyncio.create_task(self._complaints(child.stderr))
+        child = await ask_gateway(f"run {self.uuid} {CONNECT}", stdin=subprocess.PIPE)
+        assert child.stdin and child.stdout
         try:
             gateway = json.loads(await child.stdout.readline() or b'{"message": "no answer"}')
             if gateway.get("ok") is not True:
                 raise ValueError(str(gateway.get("message")))
             self.home = (await child.stdout.readline()).decode(errors="replace").strip().rstrip("/")
             hello = {"generation": 1, "framed": True}
-            message = {"jsonrpc": "2.0", "id": 0, "method": "hello", "params": hello}
-            child.stdin.write(json.dumps(message).encode() + b"\n")
+            child.stdin.write(message(id=0, method="hello", params=hello) + b"\n")
             answer = await child.stdout.readline()
             if not answer:
                 raise ValueError("no herdr-core answers there")
@@ -258,17 +243,8 @@ class VM:
             while True:
                 self._frame(*await read_frame(child.stdout))
         finally:
-            said.cancel()
             with contextlib.suppress(ProcessLookupError):
                 child.terminate()
-
-    async def _complaints(self, stderr: asyncio.StreamReader) -> None:
-        """Reads all of stderr, so that nobody waits on it, and logs its beginning."""
-        room = 500
-        while said := await stderr.read(4096):
-            if room > 0:
-                log(f"{self.name} says: {said[:room].decode(errors='replace')!r}")
-                room -= len(said)
 
     def _gone(self) -> None:
         self._writer = None
@@ -294,8 +270,7 @@ class VM:
             raise Refused("unavailable", f"there is no connection to {self.name}")
         self._last += 1
         self._pending[self._last] = on_answer
-        message = {"jsonrpc": "2.0", "id": self._last, "method": method, "params": params}
-        self.send(frame(0, DATA, json.dumps(message).encode()))
+        self.send(frame(0, DATA, message(id=self._last, method=method, params=params)))
 
     async def ask(self, method: str, params: Json) -> Any:
         """The result; raises Refused with the core's own error."""
@@ -444,11 +419,11 @@ class VM:
         """Its own, without the terminals that ended, and with those that are in none, for the
         phone."""
         spaces = []
-        for space in copy.deepcopy(spaces_of(self.document)):
-            space["tabs"] = [tab for tab in tabs_of(space) if self._pruned(tab.get("root"))]
+        for space in copy.deepcopy(dicts_in(self.document, "spaces")):
+            space["tabs"] = [tab for tab in dicts_in(space, "tabs") if self._pruned(tab.get("root"))]
             if space["tabs"]:
                 spaces.append(space)
-        placed = {each for space in spaces for each in placed_in(space)}
+        placed = {each["terminal"] for space in spaces for each in panes_of(space)}
         for own, record in sorted(self.records.items(), key=lambda each: each[1].get("created_ms", 0)):
             folder = self._group(record)
             if own in placed or not self._live(own):
@@ -496,18 +471,9 @@ class VM:
             space["name"] = name.removeprefix(start) if isinstance(name, str) else ""
             space["folder"] = self.in_folder(folder) or folder
 
-        def rename(node: Any) -> None:
-            if not isinstance(node, dict):
-                return
-            content = node.get("content")
-            if isinstance(content, dict) and isinstance(content.get("terminal"), str):
-                own = content["terminal"]
-                content["terminal"] = self.out_id(own) if outward else own.removesuffix(self.tag)
-            for child in node["children"] if isinstance(node.get("children"), list) else []:
-                rename(child)
-
-        for tab in tabs_of(space):
-            rename(tab.get("root"))
+        for pane in panes_of(space):
+            own = pane["terminal"]
+            pane["terminal"] = self.out_id(own) if outward else own.removesuffix(self.tag)
         return space
 
     async def write(self, spaces: list[Json]) -> None:
@@ -532,18 +498,6 @@ class Phone:
     def __init__(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self._reader = reader
         self._writer = writer
-        socket = f"{STATE}/{os.getpid()}.ssh"
-        options = [
-            "BatchMode=yes",
-            "IdentitiesOnly=yes",
-            "IdentityAgent=none",
-            "StrictHostKeyChecking=yes",
-            f"UserKnownHostsFile={STATE}/known_hosts",
-            "GlobalKnownHostsFile=/dev/null",
-            "LogLevel=ERROR",
-        ]
-        self.ssh = ["ssh", "-F", "none", "-T", "-e", "none", "-S", socket, "-i", f"{STATE}/id_ed25519"]
-        self.ssh += [word for option in options for word in ("-o", option)]
         self.vms: dict[str, VM] = {}
         self._following: dict[str, asyncio.Task[None]] = {}
         self._tasks: set[asyncio.Task[None]] = set()
@@ -570,9 +524,8 @@ class Phone:
     async def serve(self) -> None:
         self._start(self._follow_host())
         self._start(self._heartbeat())
-        self._start(self._give_up_waiting())
-        if not await self._hello():
-            return
+        asyncio.get_running_loop().call_later(SETTLE_SECONDS, self._settled.set)
+        await self._hello()
         while True:
             try:
                 channel, kind, payload = await read_frame(self._reader)
@@ -624,16 +577,7 @@ class Phone:
 
     async def _follow_host(self) -> None:
         while True:
-            child = await asyncio.create_subprocess_exec(
-                *self.ssh,
-                "-M",
-                "--",
-                "horda@localhost",
-                "report",
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.PIPE,
-                limit=MOST_FRAME,
-            )
+            child = await ask_gateway("report", "-M")
             assert child.stdout
             try:
                 while line := await child.stdout.readline():
@@ -671,10 +615,6 @@ class Phone:
             self._settled.set()
         self.lay_out()
 
-    async def _give_up_waiting(self) -> None:
-        await asyncio.sleep(SETTLE_SECONDS)
-        self._settled.set()
-
     # Events.
 
     def event(self, kind: str, address: str | None, data: Any) -> None:
@@ -687,15 +627,11 @@ class Phone:
     def _tell(self, method: str, params: Json) -> None:
         if self._events is None:
             return
-        self._waiting.append(
-            json.dumps({"jsonrpc": "2.0", "method": method, "params": params}).encode() + b"\n"
-        )
+        self._waiting.append(message(method=method, params=params) + b"\n")
         if len(self._waiting) > 2000:
             self._waiting.clear()
-            missed = {"seq": self._seq, "terminals": self._terminals(finished=True)}
-            self._waiting.append(
-                json.dumps({"jsonrpc": "2.0", "method": "missed", "params": missed}).encode() + b"\n"
-            )
+            missed = {"seq": self._seq, "terminals": self._terminals()}
+            self._waiting.append(message(method="missed", params=missed) + b"\n")
         self._deliver()
 
     def _deliver(self) -> None:
@@ -738,7 +674,7 @@ class Phone:
         return sorted((vm for vm in self.vms.values() if vm.ready), key=lambda vm: vm.name)
 
     def _vm_of_space(self, space: Json) -> VM:
-        vms = {self._vm_of(each)[0].uuid for each in placed_in(space)}
+        vms = {self._vm_of(each["terminal"])[0].uuid for each in panes_of(space)}
         if len(vms) > 1:
             raise Refused("invalid_params", "a space holds the terminals of one VM")
         folder = space.get("folder")
@@ -750,19 +686,16 @@ class Phone:
     async def _set_layout(self, params: Json) -> Json:
         async with self._writing:
             if params.get("version") != self.layout_version:
-                message = (
-                    f'document "{LAYOUT}" is at version {self.layout_version}, not {params.get("version")}'
-                )
-                raise Refused("conflict", message, "read doc.get and retry with its version")
+                raise Refused("conflict", f"the layout is at version {self.layout_version}")
             ready = self._ready()
             parts: dict[str, list[Json]] = {vm.uuid: [] for vm in ready}
-            for space in spaces_of(params.get("value")):
+            for space in dicts_in(params.get("value"), "spaces"):
                 parts[self._vm_of_space(space).uuid].append(space)
             for vm in ready:
                 if parts[vm.uuid] != self._shown.get(vm.uuid, []):
                     await vm.write(parts[vm.uuid])
             # As the phone has it, so that only what is different from that is told below.
-            self.layout = spaces_of(params.get("value"))
+            self.layout = dicts_in(params.get("value"), "spaces")
             self._new_layout()
             version = self.layout_version
         # After the answer, whose version it may already replace.
@@ -771,17 +704,10 @@ class Phone:
 
     # Requests.
 
-    async def _hello(self) -> bool:
-        line = await self._reader.readline()
-        if not line:
-            return False
-        request = json.loads(line)
+    async def _hello(self) -> None:
+        request = json.loads(await self._reader.readline() or b"{}")
         if request.get("method") != "hello" or (request.get("params") or {}).get("framed") is not True:
-            refused = Refused("needs_framed", "horda-herdr needs a framed hello first")
-            answer = {"jsonrpc": "2.0", "id": request.get("id"), "error": refused.error}
-            self._writer.write(json.dumps(answer).encode() + b"\n")
-            await self._writer.drain()
-            return False
+            raise ValueError("no framed hello came first")
         result = {
             "core": self._core,
             "features": ["framed", "attach", "events", "status", "resize_notifications", "automatic_input"],
@@ -790,10 +716,7 @@ class Phone:
             "methods": sorted(ANSWERED | FORWARDED),
             "version": VERSION,
         }
-        self._writer.write(
-            json.dumps({"jsonrpc": "2.0", "id": request.get("id"), "result": result}).encode() + b"\n"
-        )
-        return True
+        self._writer.write(message(id=request.get("id"), result=result) + b"\n")
 
     def _request(self, request: Json) -> None:
         method, params, number = request.get("method"), request.get("params") or {}, request.get("id")
@@ -812,41 +735,29 @@ class Phone:
             self._refuse(number, e.error)
 
     def _reply(self, number: Any, result: Any) -> None:
-        self.send(frame(0, DATA, json.dumps({"jsonrpc": "2.0", "id": number, "result": result}).encode()))
+        self.send(frame(0, DATA, message(id=number, result=result)))
 
     def _refuse(self, number: Any, error: Json) -> None:
         log(f"refused: {error.get('data', {}).get('kind')}")
-        self.send(frame(0, DATA, json.dumps({"jsonrpc": "2.0", "id": number, "error": error}).encode()))
+        self.send(frame(0, DATA, message(id=number, error=error)))
 
     async def _answer(self, method: str, params: Json, number: Any) -> None:
         await self._settled.wait()
         try:
             if method == "events.subscribe":
-                if any(params.values()):
-                    raise Refused("invalid_params", "horda-herdr filters no events", code=-32602)
-                if self._events is not None:
-                    raise Refused("invalid_params", "horda-herdr tells its events once", code=-32602)
+                if any(params.values()) or self._events is not None:
+                    raise Refused("invalid_params", "horda-herdr tells all events, and once")
                 self._last_channel += 1
-                terminals = self._terminals(finished=True)
+                terminals = self._terminals()
                 self._reply(number, {"channel": self._last_channel, "seq": self._seq, "terminals": terminals})
                 self._events, self._credit = self._last_channel, FIRST_CREDIT
-            elif method == "terminal.list":
-                terminals = self._terminals(finished=bool(params.get("all")))
-                hidden = len(self._terminals(finished=True)) - len(terminals)
-                self._reply(number, {"terminals": terminals, "hidden_finished": hidden, "machines": []})
             elif method == "server.status":
-                finished = len(self._terminals(finished=True)) - len(self._terminals(finished=False))
-                status = {"core": self._core, "version": VERSION, "pid": os.getpid()}
-                status |= {"live": len(self._terminals(finished=False)), "finished": finished}
-                status |= {"holder": None, "holders": []}
+                states = [each.get("state") for each in self._terminals()]
+                live = states.count("live")
+                status = {"core": self._core, "version": VERSION, "pid": os.getpid(), "live": live}
+                status |= {"finished": len(states) - live, "holder": None, "holders": []}
                 status |= {"uptime_ms": int((time.monotonic() - self._began) * 1000)}
                 self._reply(number, status)
-            elif method == "templates.list":
-                self._reply(number, {"templates": []})
-            elif method == "machine.list":
-                self._reply(number, {"machines": []})
-            elif params.get("on"):
-                raise Refused("machine_unknown", "horda-herdr has no machines")
             elif method == "doc.get":
                 if params.get("name") == LAYOUT:
                     self._reply(number, {"value": {"spaces": self.layout}, "version": self.layout_version})
@@ -862,13 +773,8 @@ class Phone:
         except Refused as e:
             self._refuse(number, e.error)
 
-    def _terminals(self, finished: bool) -> list[Json]:
-        return [
-            vm.outward(record)
-            for vm in self._ready()
-            for record in vm.records.values()
-            if finished or record.get("state") == "live"
-        ]
+    def _terminals(self) -> list[Json]:
+        return [vm.outward(record) for vm in self._ready() for record in vm.records.values()]
 
     def _vm_of(self, address: Any) -> tuple[VM, str]:
         """The VM of a terminal, and what the terminal is called there."""
@@ -881,7 +787,6 @@ class Phone:
 
     def _forward(self, method: str, params: Json, number: Any) -> None:
         vm, own = self._vm_of(params.get("terminal"))
-        params = self._without_callers({**params, "terminal": own}, vm)
 
         def answered(answer: Json) -> None:
             if "result" not in answer:
@@ -896,31 +801,15 @@ class Phone:
                 vm.channels[inner] = self._last_channel
             self._reply(number, result)
 
-        vm.call(method, params, answered)
-
-    def _without_callers(self, params: Json, vm: VM) -> Json:
-        """`caller` and `parent` are terminals too, and mean something in their own VM alone."""
-        for key in ("caller", "parent"):
-            if params.get(key) is not None:
-                other, own = self._vm_of(params[key])
-                if other is not vm:
-                    raise Refused("invalid_params", f"the {key} is in another VM")
-                params = {**params, key: own}
-        return params
+        vm.call(method, {**params, "terminal": own}, answered)
 
     def _run(self, params: Json, number: Any) -> None:
-        if params.get("on"):
-            raise Refused("machine_unknown", "horda-herdr has no machines")
-        ready, folder = self._ready(), params.get("cwd")
-        found = [(vm, own) for vm in ready if isinstance(folder, str) and (own := vm.in_folder(folder))]
-        if found:
-            vm, own = found[0]
-            params = {**params, "cwd": own}
-        elif len(ready) == 1 and folder is None:
-            vm = ready[0]
+        folder = params.get("cwd")
+        for vm in self._ready():
+            if isinstance(folder, str) and (own := vm.in_folder(folder)):
+                break
         else:
-            log("asks for a terminal in no VM's folder")
-            raise Refused("invalid_params", "pick a folder of a VM, such as /web/home/alice", code=-32602)
+            raise Refused("invalid_params", "pick a folder of a VM, such as /web/home/alice")
 
         def answered(answer: Json) -> None:
             vm.runs -= 1
@@ -930,7 +819,7 @@ class Phone:
             vm.held(answer["result"]["address"])
             self._reply(number, vm.outward(answer["result"]))
 
-        vm.call("terminal.run", self._without_callers(params, vm), answered)
+        vm.call("terminal.run", {**params, "cwd": own}, answered)
         vm.runs += 1
 
 
@@ -956,7 +845,7 @@ def main() -> int:
         print("horda-herdr answers `herdr-core connect` and nothing else", file=sys.stderr)
         return 1
     log(f"a phone came from {os.environ.get('SSH_CONNECTION', 'nowhere').split()[0]}")
-    os.environ["PATH"] = "/usr/bin:/usr/sbin"
+    os.environ["PATH"] = PATH
     asyncio.run(serve())
     log("the phone left")
     return 0

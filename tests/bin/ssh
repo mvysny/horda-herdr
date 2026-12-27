@@ -1,0 +1,30 @@
+#!/usr/bin/python3 -I
+"""Stands in for ssh to the Gateway of a test host, whose folder is the first argument (`host.py`): the
+request is the last one, and a VM is a folder. It answers `report` and `run`, in the Gateway's words."""
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+host, request = Path(sys.argv[1]), sys.argv[-1]
+assert sys.argv[-2] == "horda@localhost" and "BatchMode=yes" in sys.argv, sys.argv
+vms = {(each / "uuid").read_text(): each for each in (host / "vms").iterdir()}
+verb, _, rest = request.partition(" ")
+if verb == "report":
+    while True:
+        states = [
+            {"uuid": uuid, "name": vm.name, "state": (vm / "state").read_text()} for uuid, vm in vms.items()
+        ]
+        print(json.dumps({"version": 1, "vms": states, "problem": ""}), flush=True)
+        time.sleep(0.1)
+assert verb == "run", request
+uuid, _, command = rest.partition(" ")
+vm = vms[uuid]
+if (vm / "state").read_text() != "running":
+    print(json.dumps({"error": "VM_NOT_RUNNING", "message": f"{vm.name} is off"}))
+    sys.exit(1)
+print('{"ok": true}', flush=True)
+os.chdir(vm / "home")
+os.execve("/bin/sh", ["sh", "-c", command], json.loads((vm / "environment").read_text()))

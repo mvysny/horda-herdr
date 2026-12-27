@@ -1,0 +1,19 @@
+#!/bin/sh
+# Downloads the herdr-core that the tests are written for into a folder, checked by its hash:
+#
+#   tests/bin/get-herdr-core FOLDER
+#
+# For CI and throwaway VMs: it is a program from the internet that no distribution has vetted.
+set -eu
+version=0.1.23
+hash=c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+
+[ $# -eq 1 ] || { sed -n '2,/^set/{/^set/!s/^# \{0,1\}//p;}' "$0"; exit 2; }
+[ "$(uname -sm)" = "Linux x86_64" ] || { echo "get-herdr-core: only for Linux on x86_64" >&2; exit 1; }
+mkdir -p "$1"
+cd "$1"
+curl -fsSL -o download "https://releases.herdr.dev/core/$version/herdr-core-linux-x86_64.tar.gz"
+echo "$hash  download" | sha256sum -c --quiet
+tar -xzf download herdr-core
+rm download
+./herdr-core --version

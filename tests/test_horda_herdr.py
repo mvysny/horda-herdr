@@ -1,0 +1,376 @@
+"""What a phone sees of two VMs, `web` and `phone`, each with a real herdr-core."""
+
+import base64
+import struct
+import subprocess
+import time
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+from host import VM, Host
+from phone import CLOSE, DATA, RESIZE, Phone, Refusal, space
+
+Connect = Callable[[], Phone]
+
+
+def refusal(phone: Phone, method: str, **params: Any) -> str:
+    with pytest.raises(Refusal) as refused:
+        phone.call(method, **params)
+    return refused.value.kind
+
+
+def layout_of(vm: VM) -> Any:
+    return vm.ask("doc.get", name="herdr-app")["value"]
+
+
+# --- the terminals --------------------------------------------------------------------------------
+
+
+def test_the_terminals_of_all_vms_are_one_list(web: VM, other: VM, connect: Connect) -> None:
+    assert web.run("shop", "build") == other.run("shop", "agent") == "t1"
+    phone = connect()
+    build, agent = phone.named("build"), phone.named("agent")
+    assert build != agent and build.startswith("t1") and agent.startswith("t1")
+    assert phone.terminals[build]["cwd"] == f"/web{web.home}/shop"
+    assert phone.terminals[agent]["cwd"] == f"/phone{other.home}/shop"
+    assert phone.call("server.status")["live"] == 2
+
+
+def test_the_ids_are_the_same_in_the_next_connection(web: VM, other: VM, connect: Connect) -> None:
+    web.run("shop", "build")
+    other.run("shop", "agent")
+    first, second = connect(), connect()
+    assert first.terminals.keys() == second.terminals.keys() and len(first.terminals) == 2
+    assert first.hello["core"] == second.hello["core"]
+
+
+def test_a_terminal_that_comes_and_ends_is_told(web: VM, connect: Connect) -> None:
+    phone = connect()
+    own = web.run("shop", "build", command="read line")
+    build = phone.named("build")
+    web.hc("send", own, "go")
+    phone.until(lambda: phone.terminals[build]["state"] == "finished")
+    web.hc("rm", own)
+    phone.until(lambda: build not in phone.terminals)
+
+
+def test_a_status_is_passed_on_as_it_is(web: VM, connect: Connect) -> None:
+    said = r"printf '\033]7501;state=blocked:app=t1\033\\'; exec sleep 1000"
+    phone = connect()
+    web.run("shop", "agent", command=f"sleep 1; {said}")
+    agent = phone.named("agent")
+    status = phone.until(lambda: phone.terminals[agent]["status"])
+    assert (status["state"], status["app"]) == ("blocked", "t1"), "no id of a terminal's, though it looks it"
+
+
+def test_events_go_on_past_the_first_credit(web: VM, connect: Connect) -> None:
+    own = web.run("shop", "build")
+    phone = connect()
+    build = phone.named("build")
+    web.label_often(own, times=800)  # each with a kilobyte, and a channel starts with 256 of them
+    phone.until(lambda: phone.terminals[build]["labels"].get("number") == "799")
+
+
+def test_what_is_asked_of_a_terminal_reaches_that_one_alone(web: VM, other: VM, connect: Connect) -> None:
+    assert web.run("shop", "build") == other.run("shop", "agent")
+    phone = connect()
+    build, agent = phone.named("build"), phone.named("agent")
+    labels = {"herdr.seen": "3", "terminal": "t1"}  # the second is no id, though it looks it
+    phone.call("terminal.label", terminal=build, labels=labels)
+    phone.until(lambda: phone.terminals[build]["labels"] == labels)
+    assert connect().terminals[build]["labels"] == labels
+    assert phone.call("terminal.get", terminal=build)["address"] == build
+    phone.call("terminal.kill", terminal=build)
+    phone.until(lambda: phone.terminals[build]["state"] == "finished")
+    phone.call("terminal.rm", terminal=build)
+    phone.until(lambda: build not in phone.terminals)
+    assert web.terminals() == {}
+    assert other.terminals()["t1"]["state"] == "live"
+    assert phone.terminals[agent]["labels"] == {}
+
+
+def test_a_terminal_that_is_no_vms_is_not_found(web: VM, connect: Connect) -> None:
+    web.run("shop", "build")
+    phone = connect()
+    build = phone.named("build")
+    wrong = build[:-1] + ("0" if build[-1] != "0" else "1")
+    for terminal in ("t1", wrong, f"web/{build}", "", None, 7):
+        assert refusal(phone, "terminal.kill", terminal=terminal) == "not_found"
+    assert web.terminals()["t1"]["state"] == "live"
+
+
+# --- attached -------------------------------------------------------------------------------------
+
+
+def test_typing_and_size_reach_the_program_and_its_output_the_phone(web: VM, connect: Connect) -> None:
+    web.run("shop", "shell", command="exec sh")
+    phone = connect()
+    channel = phone.attach(phone.named("shell"))
+    phone.frame(channel, DATA, b"echo sum-$((40 + 2)); pwd\r")
+    phone.until(lambda: b"sum-42" in phone.output.get(channel, b""))
+    phone.until(lambda: f"{web.home}/shop".encode() in phone.output[channel].replace(b"\r\n", b""))
+    phone.frame(channel, RESIZE, struct.pack("<HH", 71, 33))
+    phone.frame(channel, DATA, b"stty size\r")
+    phone.until(lambda: b"33 71" in phone.output[channel])
+    phone.frame(channel, DATA, b"exit\r")
+    phone.until(lambda: channel in phone.closed)
+    assert b'"exited"' in phone.closed[channel]
+
+
+def test_two_terminals_at_once_dont_mix(web: VM, other: VM, connect: Connect) -> None:
+    for vm in (web, other):
+        vm.run("shop", f"in-{vm.name}", command="exec cat")
+    phone = connect()
+    channels = {vm.name: phone.attach(phone.named(f"in-{vm.name}")) for vm in (web, other)}
+    assert len(set(channels.values())) == 2
+    for name, channel in channels.items():
+        phone.frame(channel, DATA, f"only-{name}\r".encode())
+    for name, channel in channels.items():
+        phone.until(lambda: phone.output.get(channel, b"").count(f"only-{name}".encode()) == 2)  # noqa: B023
+    assert b"only-phone" not in phone.output[channels["web"]]
+    assert b"only-web" not in phone.output[channels["phone"]]
+
+
+def test_much_output_comes_to_its_end(web: VM, connect: Connect) -> None:
+    web.run("shop", "much", command="read line; seq 1 300000; echo the-end; exec sleep 1000")
+    phone = connect()
+    channel = phone.attach(phone.named("much"))
+    phone.frame(channel, DATA, b"\r")
+    phone.until(lambda: b"the-end" in phone.output.get(channel, b""), seconds=30)
+
+
+def test_detaching_leaves_the_terminal(web: VM, connect: Connect) -> None:
+    web.run("shop", "shell", command="exec sh")
+    phone = connect()
+    shell = phone.named("shell")
+    channel = phone.attach(shell)
+    phone.frame(channel, CLOSE)
+    phone.until(lambda: channel in phone.closed)
+    assert phone.terminals[shell]["state"] == "live"
+    assert phone.attach(shell) != channel
+
+
+# --- a new terminal -------------------------------------------------------------------------------
+
+
+def test_a_new_terminal_goes_to_the_vm_of_its_folder(web: VM, other: VM, connect: Connect) -> None:
+    (other.home / "shop").mkdir()
+    phone = connect()
+    folder = f"/phone{other.home}/shop"
+    options = {"env": {"COLOUR": "red"}, "labels": {"herdr.seen": "0"}, "name": "mine"}
+    made = phone.call("terminal.run", cwd=folder, **options)
+    assert made["cwd"] == folder
+    assert phone.named("mine") == made["address"]
+    channel = phone.attach(made["address"])
+    phone.frame(channel, DATA, b"echo $COLOUR-$((1 + 1))\r")
+    phone.until(lambda: b"red-2" in phone.output.get(channel, b""))
+    assert web.terminals() == {} and len(other.terminals()) == 1
+
+
+def test_a_new_terminal_in_no_vms_folder_is_refused(web: VM, other: VM, connect: Connect) -> None:
+    phone = connect()
+    for folder in ("/", str(web.home), f"/webs{web.home}", f"/db{web.home}", "web", None):
+        assert refusal(phone, "terminal.run", cwd=folder) == "invalid_params"
+    assert web.terminals() == other.terminals() == {}
+
+
+# --- the layout -----------------------------------------------------------------------------------
+
+
+def test_each_folder_is_a_space_with_its_vms_name(web: VM, other: VM, connect: Connect) -> None:
+    web.run("shop", "build")
+    web.run("shop", "agent")
+    web.run("", "home")
+    other.run("shop", "tests")
+    phone = connect()
+    assert phone.spaces() == {"web: shop": ["build", "agent"], "web: ~": ["home"], "phone: shop": ["tests"]}
+    folders = {each["name"]: each["folder"] for each in phone.layout()[0]}
+    assert folders["web: shop"] == f"/web{web.home}/shop"
+    assert layout_of(web) is None, "looking writes nothing"
+
+
+def test_hordas_terminals_are_in_the_spaces_of_its_groups(web: VM, connect: Connect) -> None:
+    group = "g" + base64.b64encode(b"work/shop").decode()
+    labels = ("--label", f"horda_group={group}", "--label", "horda_program=lazygit")
+    web.run("work/shop/src", None, *labels)
+    web.run("work/shop", "build")
+    assert connect().spaces() == {"web: shop": ["lazygit", "build"]}
+
+
+def test_a_space_goes_with_its_last_terminal(web: VM, connect: Connect) -> None:
+    web.run("shop", "build")
+    own = web.run("blog", "agent")
+    phone = connect()
+    assert phone.spaces() == {"web: shop": ["build"], "web: blog": ["agent"]}
+    web.hc("kill", own)
+    phone.until_spaces({"web: shop": ["build"]})
+
+
+def test_what_the_phone_writes_goes_into_the_vms_own_layout(web: VM, other: VM, connect: Connect) -> None:
+    own = web.run("shop", "build")
+    other.run("shop", "tests")
+    phone = connect()
+    spaces, version = phone.layout()
+    [mine] = [each for each in spaces if each["name"] == "web: shop"]
+    mine["name"], mine["tabs"][0]["name"] = "web: Our shop", "compiler"
+    phone.write(spaces, version)
+    assert phone.spaces() == {"web: Our shop": ["compiler"], "phone: shop": ["tests"]}
+    [written] = layout_of(web)["spaces"]
+    assert (written["name"], written["folder"]) == ("Our shop", f"{web.home}/shop")
+    assert written["tabs"][0]["root"]["children"][0]["content"] == {"terminal": own}
+    assert layout_of(other) is None, "only where it changed"
+    assert connect().spaces() == phone.spaces()
+    assert refusal(phone, "doc.set", name="herdr-app", value={"spaces": []}, version=version) == "conflict"
+
+
+def test_the_phone_has_time_to_place_its_own_terminal(web: VM, connect: Connect) -> None:
+    (web.home / "shop").mkdir()
+    phone = connect()
+    folder = f"/web{web.home}/shop"
+    made = phone.call("terminal.run", cwd=folder, name="mine")["address"]
+    time.sleep(1)  # LAYOUT_SECONDS is over by now
+    assert phone.spaces() == {}
+    phone.write([space(folder, "new", made)], phone.layout()[1])
+    phone.until_spaces({"web: new": ["tab 1"]})
+
+
+def test_a_terminal_that_the_phone_never_placed_gets_a_space(web: VM, connect: Connect) -> None:
+    (web.home / "shop").mkdir()
+    phone = connect()
+    phone.call("terminal.run", cwd=f"/web{web.home}/shop", name="mine")
+    phone.until_spaces({"web: shop": ["mine"]})
+
+
+def test_a_layout_that_something_in_the_vm_wrote_is_shown(web: VM, connect: Connect) -> None:
+    own = web.run("shop", "build")
+    phone = connect()
+    before = phone.layout()[1]
+    value = {"spaces": [space(f"{web.home}/shop", "Ours", own)], "theirs": 1}
+    web.ask("doc.set", name="herdr-app", value=value, version=0)
+    phone.until(lambda: any(each["type"] == "doc" for each in phone.events))
+    phone.until_spaces({"web: Ours": ["tab 1"]})
+    spaces, version = phone.layout()
+    assert version > before
+    spaces[0]["name"] = "web: Mine"
+    phone.write(spaces, version)
+    assert layout_of(web)["theirs"] == 1, "what isn't understood stays"
+
+
+def test_a_space_has_the_terminals_of_one_vm(web: VM, other: VM, connect: Connect) -> None:
+    web.run("shop", "build")
+    other.run("shop", "tests")
+    phone = connect()
+    both = space(f"/web{web.home}/shop", "both", phone.named("build"), phone.named("tests"))
+    version = phone.layout()[1]
+    value = {"spaces": [both]}
+    assert refusal(phone, "doc.set", name="herdr-app", value=value, version=version) == "invalid_params"
+    assert layout_of(web) is None and layout_of(other) is None
+
+
+# --- VMs that come, go and fail -------------------------------------------------------------------
+
+
+def test_a_vm_that_is_shut_down_takes_its_terminals_along(web: VM, other: VM, connect: Connect) -> None:
+    web.run("shop", "build")
+    other.run("shop", "tests")
+    phone = connect()
+    build, channel = phone.named("build"), phone.attach(phone.named("build"))
+    web.shut_down()
+    phone.until(lambda: build not in phone.terminals and channel in phone.closed)
+    phone.until_spaces({"phone: shop": ["tests"]})
+    web.start()
+    web.run("shop", "again")
+    phone.named("again")
+    phone.until_spaces({"web: shop": ["again"], "phone: shop": ["tests"]})
+
+
+def test_a_connection_that_is_lost_comes_back(web: VM, connect: Connect) -> None:
+    own = web.run("shop", "build")
+    phone = connect()
+    build = phone.named("build")
+    channel = phone.attach(build)
+    [pid] = subprocess.run(
+        ["pgrep", "-f", f"^{web.folder}/bin/herdr-core connect"], check=False, capture_output=True, text=True
+    ).stdout.split()
+    subprocess.run(["kill", pid], check=True)
+    phone.until(lambda: build not in phone.terminals and channel in phone.closed)
+    assert phone.named("build") == build
+    assert web.terminals()[own]["state"] == "live"
+
+
+def test_a_vm_without_herdr_core_is_left_out(web: VM, other: VM, connect: Connect) -> None:
+    other.core_is("")
+    web.run("shop", "build")
+    assert connect().spaces() == {"web: shop": ["build"]}
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        "exec sleep 1000",
+        "read hello; exec sleep 1000",
+        "echo nonsense; exec sleep 1000",
+        """read hello; echo '{"id":0,"result":{"framed":true}}'; exec cat /dev/zero""",
+        "exit 1",
+    ],
+)
+def test_a_vm_whose_core_is_broken_holds_up_nobody(web: VM, other: VM, connect: Connect, script: str) -> None:
+    other.core_is(script)
+    web.run("shop", "build")
+    began = time.monotonic()
+    phone = connect()
+    assert phone.spaces() == {"web: shop": ["build"]}
+    assert time.monotonic() - began < 6
+    phone.call("terminal.kill", terminal=phone.named("build"))
+
+
+# --- what is refused ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "method", ["machine.exec", "machine.add", "file.read", "file.write", "server.stop", "terminal.put_begin"]
+)
+def test_a_method_that_isnt_on_the_list_is_refused(web: VM, connect: Connect, method: str) -> None:
+    web.run("shop", "build")
+    phone = connect()
+    assert method not in phone.hello["methods"]
+    params = {"argv": ["touch", "it-ran"], "path": "/etc/hostname", "terminal": phone.named("build")}
+    assert refusal(phone, method, **params) == "unknown_method"
+
+
+def test_it_keeps_no_other_document(web: VM, connect: Connect) -> None:
+    phone = connect()
+    assert phone.call("doc.get", name="notes") == {"value": None, "version": 0}
+    assert refusal(phone, "doc.set", name="notes", value={}, version=0) == "invalid_params"
+
+
+def test_a_login_that_asks_for_anything_else_is_refused(host: Host) -> None:
+    for asked in ("", "id", "sh -c id"):
+        ran = subprocess.run(
+            [host.program], env={"SSH_ORIGINAL_COMMAND": asked}, check=False, capture_output=True, timeout=10
+        )
+        assert ran.returncode == 1 and ran.stdout == b""
+
+
+def test_it_ends_with_the_connection(web: VM, connect: Connect) -> None:
+    web.run("shop", "build")
+    assert connect().close() == 0
+    left = subprocess.run(
+        ["pgrep", "-f", str(web.folder.parent.parent / "bin/ssh")], check=False, capture_output=True
+    )
+    assert left.stdout == b""
+    assert web.terminals()["t1"]["state"] == "live"
+
+
+def test_the_log_has_names_and_no_values(web: VM, host: Host, connect: Connect) -> None:
+    web.run("shop", "shell", command="exec sh")
+    phone = connect()
+    shell = phone.named("shell")
+    phone.call("terminal.label", terminal=shell, labels={"note": "hunter2"})
+    phone.frame(phone.attach(shell), DATA, b"hunter2")
+    folder = f"/web{web.home}/shop"
+    phone.call("terminal.run", cwd=folder, env={"SECRET": "hunter2"}, name="hunter2")
+    log = host.log.read_text()
+    assert "asks terminal.label labels terminal" in log and "asks terminal.run cwd env name" in log
+    assert "hunter2" not in log
