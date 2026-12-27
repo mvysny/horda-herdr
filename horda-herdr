@@ -9,8 +9,8 @@ are one core:
 - A terminal's id has its VM in it: `t3` of one VM is `t3k7b2` here, see `VM.tag`.
 - A folder has its VM before it, `/web/home/alice/shop`, which also says where a new terminal goes.
 - The layout, herdr-app's document `herdr-app`, is put together from the VMs' own, with a space for
-  each of Horda's groups of tabs whose terminals are in none; what the phone writes goes back into
-  the VMs' own.
+  each of Horda's groups of tabs whose terminals are in none, and an empty one for each project that
+  is found in the VM; what the phone writes goes back into the VMs' own.
 
 It ends with the connection, and keeps nothing on the host. What a VM says is a stranger's word: it is
 read as JSON alone, and an id in it only ever means a terminal of that same VM.
@@ -31,7 +31,7 @@ import time
 from asyncio import subprocess
 from asyncio.subprocess import Process
 from collections import deque
-from collections.abc import Callable, Coroutine, Iterator
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from typing import Any
 
 STATE = "/var/lib/horda-herdr"
@@ -47,6 +47,23 @@ CONNECT = (
     'echo "$HOME"; exec "$p" connect\''
 )
 """What the phone itself asks for, but that the VM's home folder comes first."""
+
+_MARKS = (
+    *(".git", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"),
+    *("Gemfile", "pyproject.toml", "setup.py", "go.mod", "Cargo.toml", "package.json"),
+)
+_IS_MARK = " -o ".join(f"-name {mark}" for mark in _MARKS)
+FIND_PROJECTS = (
+    rf"nice find -L ~/ -mindepth 1 \( {_IS_MARK} \) -printf '%P\0' -prune"
+    r" -o \( -name '.*' -o -name node_modules -o -path ~/snap"
+    r" -o -samefile / -o -fstype proc -o -fstype sysfs -o -fstype devtmpfs \) -prune"
+    r" -o -type d -exec test -e '{}/.git' \; -printf '%P/.git\0' -prune"
+)
+"""Horda's own search, `LIST_COMMAND` of `horda/folders.py` there, but that it prints only the marks of
+projects. It means the same in bash and fish."""
+FIND_SECONDS = 60
+MOST_FOUND = 4 << 20
+MOST_PROJECTS = 200
 
 DATA, CREDIT, CLOSE = 0, 1, 2
 HEADER = struct.Struct("<IBI")
@@ -116,6 +133,16 @@ def panes_of(space: Json) -> Iterator[Json]:
         left += dicts_in(pane, "children")
 
 
+def projects_in(found: bytes) -> list[str]:
+    """The folders below the home that hold a mark, but none inside another, and never the home."""
+    folders = {mark.rpartition(b"/")[0].decode(errors="replace") for mark in found.split(b"\0")[:-1]}
+    projects: list[str] = []
+    for folder in sorted(folders - {""}, key=lambda each: each.split("/")):
+        if not projects or not folder.startswith(projects[-1] + "/"):
+            projects.append(folder)
+    return projects
+
+
 def digest(*words: str) -> str:
     return hashlib.md5("\0".join(words).encode(), usedforsecurity=False).hexdigest()
 
@@ -152,6 +179,9 @@ class VM:
         self.home = ""
         self.records: dict[str, Json] = {}
         """Its terminals by their own ids, as it describes them."""
+        self.projects: list[str] | None = None
+        """The folders of its projects, once they are found, without those whose space the phone took
+        away while it was empty."""
         self.document: Any = None
         self.document_version = 0
         self.ready = False
@@ -223,13 +253,23 @@ class VM:
             delay = 2.0 if time.monotonic() - began > 60 else min(delay * 2, 60)
             await asyncio.sleep(delay)
 
-    async def _session(self) -> None:
-        child = await ask_gateway(f"run {self.uuid} {CONNECT}", stdin=subprocess.PIPE)
-        assert child.stdin and child.stdout
+    @contextlib.asynccontextmanager
+    async def _started(self, command: str, stdin: int = subprocess.DEVNULL) -> AsyncIterator[Process]:
+        """A program in the VM, once the Gateway has let us in. It ends with the block."""
+        child = await ask_gateway(f"run {self.uuid} {command}", stdin=stdin)
+        assert child.stdout
         try:
             gateway = json.loads(await child.stdout.readline() or b'{"message": "no answer"}')
             if gateway.get("ok") is not True:
                 raise ValueError(str(gateway.get("message")))
+            yield child
+        finally:
+            with contextlib.suppress(ProcessLookupError):
+                child.terminate()
+
+    async def _session(self) -> None:
+        async with self._started(CONNECT, stdin=subprocess.PIPE) as child:
+            assert child.stdin and child.stdout
             self.home = (await child.stdout.readline()).decode(errors="replace").strip().rstrip("/")
             hello = {"generation": 1, "framed": True}
             child.stdin.write(message(id=0, method="hello", params=hello) + b"\n")
@@ -240,11 +280,30 @@ class VM:
                 raise ValueError("its herdr-core has no frames")
             self._writer = child.stdin
             self.call("events.subscribe", {}, self._subscribed)
-            while True:
-                self._frame(*await read_frame(child.stdout))
-        finally:
-            with contextlib.suppress(ProcessLookupError):
-                child.terminate()
+            finding = asyncio.create_task(self._find_projects())
+            try:
+                while True:
+                    self._frame(*await read_frame(child.stdout))
+            finally:
+                finding.cancel()
+
+    async def _find_projects(self) -> None:
+        """Once, as it takes seconds in a big home; nobody waits for it."""
+        if self.projects is not None:
+            return
+        found = b""
+        try:
+            async with asyncio.timeout(FIND_SECONDS), self._started(FIND_PROJECTS) as child:
+                assert child.stdout
+                while len(found) < MOST_FOUND and (more := await child.stdout.read(1 << 16)):
+                    found += more
+        except (OSError, ValueError) as e:
+            log(f"{self.name}: its projects weren't found: {type(e).__name__}: {str(e)[:200]!r}")
+            return
+        projects = projects_in(found)
+        log(f"{self.name}: {len(projects)} projects")
+        self.projects = [f"{self.home}/{each}" for each in projects[:MOST_PROJECTS]]
+        self.phone.lay_out()
 
     def _gone(self) -> None:
         self._writer = None
@@ -417,7 +476,7 @@ class VM:
 
     def spaces(self) -> list[Json]:
         """Its own, without the terminals that ended, and with those that are in none, for the
-        phone."""
+        phone; then an empty one for each project that has none."""
         spaces = []
         for space in copy.deepcopy(dicts_in(self.document, "spaces")):
             space["tabs"] = [tab for tab in dicts_in(space, "tabs") if self._pruned(tab.get("root"))]
@@ -430,7 +489,7 @@ class VM:
                 continue
             if self.own.get(own, 0) > time.monotonic():
                 continue
-            space_id = "sp" + digest(self.uuid, folder)
+            space_id = self._space_id(folder)
             alike = [each for each in spaces if each.get("folder") == folder]
             made = next((each for each in alike if each.get("id") == space_id), alike[0] if alike else None)
             if made is None:
@@ -442,7 +501,13 @@ class VM:
             labels = record.get("labels")
             program = labels.get("horda_program") if isinstance(labels, dict) else None
             made["tabs"].append({"id": tab, "name": record.get("name") or program or "", "root": root})
+        for folder in self.projects or []:
+            if all(each.get("folder") != folder for each in spaces):
+                spaces.append({"folder": folder, "id": self._space_id(folder), "name": "", "tabs": []})
         return [self._space(space, outward=True) for space in spaces]
+
+    def _space_id(self, folder: str) -> str:
+        return "sp" + digest(self.uuid, folder)
 
     def _pruned(self, node: Any) -> bool:
         """Takes the terminals that ended out of it, and says whether anything is left."""
@@ -475,6 +540,16 @@ class VM:
             own = pane["terminal"]
             pane["terminal"] = self.out_id(own) if outward else own.removesuffix(self.tag)
         return space
+
+    def forget_projects(self, folders: set[Any]) -> None:
+        """Those whose empty space the phone took away: it would do so again, for ever."""
+        before = self.projects or []
+        left = [each for each in before if self.out_folder(each) not in folders]
+        if len(left) < len(before):
+            log(
+                f"{self.name}: the phone took {len(before) - len(left)} empty spaces away, {len(left)} are left"
+            )
+            self.projects = left
 
     async def write(self, spaces: list[Json]) -> None:
         """The phone's layout of this VM's terminals, into the VM's own document."""
@@ -692,8 +767,13 @@ class Phone:
             for space in dicts_in(params.get("value"), "spaces"):
                 parts[self._vm_of_space(space).uuid].append(space)
             for vm in ready:
-                if parts[vm.uuid] != self._shown.get(vm.uuid, []):
-                    await vm.write(parts[vm.uuid])
+                # The empty ones are the projects', which are found anew: no VM's own layout gets them.
+                before = self._shown.get(vm.uuid, [])
+                filled = [each for each in parts[vm.uuid] if each.get("tabs")]
+                if filled != [each for each in before if each["tabs"]]:
+                    await vm.write(filled)
+                empty = {each["folder"] for each in before if not each["tabs"]}
+                vm.forget_projects(empty - {str(each.get("folder")) for each in parts[vm.uuid]})
             # As the phone has it, so that only what is different from that is told below.
             self.layout = dicts_in(params.get("value"), "spaces")
             self._new_layout()

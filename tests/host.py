@@ -71,6 +71,19 @@ class VM:
         address: str = json.loads(ran)["address"]
         return address
 
+    def projects(self, *marks: str) -> None:
+        """Makes projects by the files that mark them, such as `shop/pom.xml`; `.git` is a folder."""
+        for mark in marks:
+            file = self.home / mark
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.mkdir() if file.name == ".git" else file.touch()
+
+    def program_is(self, name: str, script: str) -> None:
+        """Puts this sh script in the place of a program there."""
+        program = self.folder / "bin" / name
+        program.write_text(f"#!/bin/sh\n{script}\n")
+        program.chmod(0o755)
+
     def ask(self, method: str, **params: Any) -> Any:
         """Asks the VM's core itself."""
         request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
@@ -93,8 +106,7 @@ class VM:
         """Puts this sh script in the place of its herdr-core; none, if it is empty."""
         self.program.unlink()
         if script:
-            self.program.write_text(f"#!/bin/sh\n{script}\n")
-            self.program.chmod(0o755)
+            self.program_is("herdr-core", script)
 
     def shut_down(self) -> None:
         self._is("off")

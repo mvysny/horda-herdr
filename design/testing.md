@@ -22,7 +22,7 @@ options and the real Gateway do is tried on the host below, and with a real phon
 ## The host with two VMs
 
 `host.sh` of the skill `libvirt-vms`, which is not in this repository, makes a host that is a VM with the VMs `web`
-and `phone` inside. One is there already, `phone-pipe`, with the snapshot `with-horda-herdr`: horda-herdr, the Gateway,
+and `phone` inside. One is there already, `phone-pipe`, with the snapshot `with-projects`: horda-herdr, the Gateway,
 herdr-core 0.1.23 and git projects in both VMs, a `shop` in each. On 2026-12-27:
 
 - **After it starts, start the VMs too:** `host.sh start phone-pipe web`, then `phone`. Terminals don't survive that;

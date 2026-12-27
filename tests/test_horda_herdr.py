@@ -268,6 +268,79 @@ def test_a_space_has_the_terminals_of_one_vm(web: VM, other: VM, connect: Connec
     assert layout_of(web) is None and layout_of(other) is None
 
 
+# --- the projects ---------------------------------------------------------------------------------
+
+
+def test_each_project_is_an_empty_space(web: VM, other: VM, connect: Connect) -> None:
+    web.projects("work/shop/.git", "work/shop/lib/pom.xml", "work/shop-2/Gemfile", ".cache/x/.git")
+    web.projects("work/tools/pom.xml", "work/tools/a b/.git", "it's $HOME/go.mod", "package.json")
+    (web.home / "music").mkdir()
+    other.projects("shop/.git")
+    other.run("shop", "tests")
+    phone = connect()
+    names = ["web: it's $HOME", "web: shop", "web: shop-2", "web: tools"]
+    phone.until_spaces({"phone: shop": ["tests"], **{each: [] for each in names}})
+    folders = [each["folder"] for each in phone.layout()[0][1:]]
+    assert folders == [
+        f"/web{web.home}/{each}" for each in ("it's $HOME", "work/shop", "work/shop-2", "work/tools")
+    ]
+
+
+def test_a_projects_space_is_empty_again_once_its_terminal_ended(web: VM, connect: Connect) -> None:
+    web.projects("shop/.git")
+    phone = connect()
+    phone.until_spaces({"web: shop": []})
+    own = web.run("shop", "build")
+    phone.until_spaces({"web: shop": ["build"]})
+    web.hc("kill", own)
+    phone.until_spaces({"web: shop": []})
+
+
+def test_empty_spaces_that_the_phone_takes_away_dont_come_back(web: VM, connect: Connect) -> None:
+    web.projects("shop/.git", "blog/.git", "notes/.git")
+    phone = connect()
+    phone.until_spaces({"web: blog": [], "web: notes": [], "web: shop": []})
+    spaces, version = phone.layout()
+    phone.write(spaces[1:], version)
+    web.run("app", "build")
+    phone.until_spaces({"web: app": ["build"], "web: notes": [], "web: shop": []})
+    assert layout_of(web) is None
+    again = connect()
+    again.until_spaces({"web: app": ["build"], "web: blog": [], "web: notes": [], "web: shop": []})
+
+
+def test_a_phone_that_keeps_the_empty_spaces_writes_none_into_the_vm(web: VM, connect: Connect) -> None:
+    web.projects("shop/.git", "blog/.git")
+    phone = connect()
+    phone.until_spaces({"web: blog": [], "web: shop": []})
+    folder = f"/web{web.home}/shop"
+    made = phone.call("terminal.run", cwd=folder, name="mine")["address"]
+    spaces, version = phone.layout()
+    spaces[1]["tabs"] = space(folder, "", made)["tabs"]
+    phone.write(spaces, version)
+    phone.until_spaces({"web: shop": ["tab 1"], "web: blog": []})
+    assert [each["folder"] for each in layout_of(web)["spaces"]] == [f"{web.home}/shop"]
+
+
+def test_a_search_that_prints_without_end_is_cut_off(web: VM, host: Host, connect: Connect) -> None:
+    web.program_is("find", "exec yes")
+    connect()
+    end = time.monotonic() + 15
+    while "web: 0 projects" not in host.log.read_text():
+        assert time.monotonic() < end
+        time.sleep(0.05)
+
+
+@pytest.mark.parametrize("find", ["exec sleep 1000", "exec yes", "exit 1"])
+def test_a_search_that_never_ends_holds_up_nobody(web: VM, other: VM, connect: Connect, find: str) -> None:
+    web.program_is("find", find)
+    web.run("shop", "build")
+    other.projects("shop/.git")
+    phone = connect()
+    phone.until_spaces({"web: shop": ["build"], "phone: shop": []})
+    phone.call("terminal.kill", terminal=phone.named("build"))
+
+
 # --- VMs that come, go and fail -------------------------------------------------------------------
 
 

@@ -53,5 +53,12 @@ of its folder. A space is a group of tabs, the owner's words. What the phone wri
 into each VM's own document, only where it changed: nothing is kept on the host, and herdr-app finds it too.
 Why not refuse the writes: the user's names and tabs would be gone.
 
+**An empty space for each project** that is found in a VM, by Horda's search, is on trial from 2026-12-27, the owner's
+idea: without it, the phone knows only the folders that terminals are in, and nothing in the protocol gives it others
+(`R_protocol`). Herdr Mobile takes a space away with its last terminal, so it may take these away as well, and that is
+fine if it keeps their folders. Those that it took away while they were empty stay away until it connects again, else the
+two would go on for ever; the log says how many. They never go into a VM's own document, which herdr-app reads too. The
+search runs in each VM for each connection, as nothing is kept on the host, and nobody waits for it.
+
 A folder is shown as `/web/home/alice/shop` as a new terminal comes with its space's folder and nothing else
 that would say which VM is meant.

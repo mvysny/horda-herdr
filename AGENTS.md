@@ -52,6 +52,7 @@ Every fact lives in exactly one of these; the others link to it.
 - **Docs and examples use invented names,** the VMs `web` and `phone` on the host `tower`, never anybody's own setup.
 - **The words:** a *host* runs the VMs; a *Client* is a program that asks a Gateway, as this one and Horda do; a *core* is a herdr-core.
 - **The formats of Horda's labels are Horda's:** `horda_group` and `horda_program`, see `horda/herdr.py` there. Without them it goes by folders.
+- **What a project is, is Horda's too:** `FIND_PROJECTS` follows `LIST_COMMAND` of `horda/folders.py` there.
 - **Commit to master when a piece of work is done; push only when asked.**
 
 ## Commands

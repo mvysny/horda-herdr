@@ -39,6 +39,8 @@ everything away again, and with it the phone's access.
 
 - **Each space has its VM's name before it,** `web: shop`: the terminals of a project, as Horda's groups of tabs
   have them.
+- **Each project in a VM is an empty space,** until it has a terminal: a folder in the home with a `.git` or a build
+  tool's file. They come some seconds after the rest. This is on trial.
 - **A new terminal goes to the VM that its folder names,** `/web/home/alice/projects/shop`.
 - A VM that is shut down takes its terminals off the list; they are back once it runs. The phone can't start
   a VM.

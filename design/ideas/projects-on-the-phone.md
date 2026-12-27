@@ -1,33 +1,22 @@
 # The VMs' projects on the phone
 
-The owner, 2026-12-27: a space for every project that is found in the VMs, with Horda's search for them? Or no
-spaces at first, but a list of the projects' folders for the phone?
+Built on 2026-12-27, for a trial with a real phone: an empty space for each project, see "An empty space" in
+`D_layout`. What is left is to look, and then to keep it, change it or take it out.
 
-**A list can't be sent:** herdr-core's protocol has nothing for it, and "New space" offers the folders that
-terminals are in. So a folder gets to the phone by a terminal or by a space, and nothing else.
+## What to look at
 
-**A VM without a terminal is worse off than a project without a space:** it has no space at all, so nothing on the
-phone names a folder of it, and unless the app takes a typed one, no terminal can be started there.
+Connect, wait some ten seconds, then `sudo ./setup log`. `web: 12 projects` says what was found, and `the phone took 12
+empty spaces away` that it writes the layout back without them.
 
-## To try first, on a real phone
+- `Q_empty_space`: are the empty spaces shown, and can a terminal be started in one?
+- `Q_new_space`: does "New space" offer their folders, also once the phone took the spaces away, and once it was
+  connected again? If they are forgotten with the connection, taking them away is no help.
+- `Q_flicker`: do they come and go with each connection, and is that a nuisance?
+- `Q_too_many`: is what waits for the user still found among them? The owner's home has 79 projects.
+- `Q_search`: how long does it take, and what does it cost the VMs, as each connection searches anew?
 
-- `Q_empty_space`: does Herdr Mobile show a space without tabs, and start a terminal in it? It takes a space away
-  with its last terminal, so perhaps it drops them, or writes the layout back without them. Hirte leaves empty ones out.
-- `Q_new_space`: does "New space" offer the folder of a space, too, or only those of terminals? Can a folder be typed?
+## If they are no good
 
-## If the app shows them
-
-- **First one space for each VM, its home,** while the VM has no terminal: that closes the hole above, needs no
-  search, and is a few lines in `VM.spaces`.
-- **Then projects, but not all:** the owner's home has 79 (`D_projects` in Horda), and as many spaces for each VM would
-  bury the few with an agent that waits. Those of Horda's recent folders would be the right ones, but only the
-  computer that Horda runs on has that list.
-- **The search is Horda's `LIST_COMMAND` and `parse_listing`,** `horda/folders.py`, some 60 lines, under the same license.
-  It runs as one more `run` of the Gateway's for each VM and connection, takes up to 8 seconds in a big home, and what it
-  prints is a stranger's word.
-- An empty space must not go into the VM's own document when the phone writes the layout back.
-
-## If it doesn't
-
-A terminal for each VM that is always there, or a program in it that lists the projects and opens the one picked,
-is all that is left. Either is more than this program should do by itself.
+- Fewer: those with a terminal lately, or with a commit lately.
+- One space for each VM, its home. **A VM without a project or a terminal still has no space,** so no terminal can be
+  started there from the phone: this would mend that in any case, by one line in `VM.spaces`.
