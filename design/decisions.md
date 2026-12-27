@@ -72,6 +72,23 @@ A VM may also send without end, so each thing kept has a limit, nothing is read 
 read, and each VM has its turn after each frame. The whole program has a limit of memory as well, for what was forgotten:
 without it, the kernel could end a VM to make room.
 
+## D_no_limit_of_work — Why may a VM keep a core of the host's busy, and a phone connect as often as it likes?
+
+Both were found by the review of 2026-12-27, and the owner accepted them that day.
+
+**A VM** that sends events without end keeps the program at work, which is one core at most for each connected phone, and
+only while one is connected. The other VMs have their turn meanwhile, and what is kept has limits
+(`D_strict_with_vms`). A VM can keep as many cores busy as it was given anyway, just by computing. Why not end the
+connection of one that says too much: an agent that prints and changes its status a lot would look the same, and any
+number would be a guess.
+
+**A phone** gets a program of its own for each connection, each with its own limit of memory but none for all of them
+together. Only whoever has the phone's key can do that, who has a shell in every VM already; so a stolen key could wear the
+host down, though not get into it, until the key is taken away (README.md, "To remove it"). sshd ends the connection of a
+phone that is gone without a word, so none pile up by accident. Why not a limit of systemd's for the user: one more
+file that `setup` puts there as root, to be read and to be removed, against somebody who can do worse in the VMs. It is what
+to add if it ever happens.
+
 ## D_layout — Why put herdr-app's layout together here, and write the phone's back into the VMs?
 
 Without a layout document the app makes a space of each folder; with one, it shows nothing that isn't in it
