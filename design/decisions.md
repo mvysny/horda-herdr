@@ -81,6 +81,11 @@ of its folder. A space is a group of tabs, the owner's words. What the phone wri
 into each VM's own document, only where it changed: nothing is kept on the host, and herdr-app finds it too.
 Why not refuse the writes: the user's names and tabs would be gone.
 
+A VM's own document may have panes with a terminal of a machine that is joined to its core, `box/t3`
+(`R_herdr_app`). The phone isn't shown them, as it can't be told of that terminal, and they are put back into what it
+writes. Why not show them, with an id that is nobody's: the phone may take away what it doesn't know, and they would
+be gone again.
+
 **An empty space for each project** that is found in a VM, by Horda's search, is on trial from 2026-12-27, the owner's
 idea: without it, the phone knows only the folders that terminals are in, and nothing in the protocol gives it others
 (`R_protocol`). Herdr Mobile takes a space away with its last terminal, so it may take these away as well, and that is

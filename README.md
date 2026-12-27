@@ -18,8 +18,9 @@ yet: see `design/ideas/before-a-real-host.md`.
 
 - A host with the Gateway set up, and herdr-core 0.1.23 or newer in each VM that is to be on the phone.
   VMs without it are left out.
-- The phone has to reach the host's sshd, in the same network or through a VPN such as Tailscale, whose own
-  ssh server has to be off.
+- The host's sshd has to run: `setup` doesn't start one that is off.
+- The phone has to reach it, in the same network or through a VPN such as Tailscale, whose own ssh server has to
+  be off.
 
 ## Set it up
 

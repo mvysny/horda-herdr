@@ -257,6 +257,46 @@ def test_a_layout_that_something_in_the_vm_wrote_is_shown(web: VM, connect: Conn
     assert layout_of(web)["theirs"] == 1, "what isn't understood stays"
 
 
+def test_panes_of_a_joined_machine_stay_where_the_phone_doesnt_see_them(web: VM, connect: Connect) -> None:
+    build, agent = web.run("shop", "build"), web.run("shop", "agent")
+
+    def split(id: str, kind: str, *inside: Any) -> Any:
+        panes = [
+            {"content": {"terminal": each}, "id": f"pa{each}", "type": "block"}
+            if isinstance(each, str)
+            else each
+            for each in inside
+        ]
+        return {"children": panes, "id": id, "type": kind}
+
+    def layout(name: str, *inside: Any) -> list[Any]:
+        """A space of `box` alone, and one with a tab of `box` alone and one with this inside."""
+        ours = space(f"{web.home}/shop", "ours", "box/t3")
+        ours["name"] = name
+        ours["tabs"].append({"id": "tb1", "name": "both", "root": split("tb1", "row", *inside)})
+        return [space("/srv", "theirs", "box/t4"), ours]
+
+    before = layout("shop", "box/t2", build, split("s1", "column", "box/t1", agent))
+    web.ask("doc.set", name="herdr-app", value={"spaces": before}, version=0)
+    phone = connect()
+    assert phone.spaces() == {"web: shop": ["both"]}
+
+    spaces, version = phone.layout()
+    spaces[0]["name"] = "web: Our shop"
+    phone.write(spaces, version)
+    after = layout("Our shop", "box/t2", build, split("s1", "column", "box/t1", agent))
+    assert layout_of(web)["spaces"] == after, "each is where it was"
+    assert phone.layout()[0] == spaces
+
+    spaces[0]["tabs"][0]["root"]["children"].pop()  # the split, of which it saw `agent` alone
+    phone.write(spaces, phone.layout()[1])
+    after = layout("Our shop", "box/t2", build, split("s1", "column", "box/t1"))
+    assert layout_of(web)["spaces"] == after
+
+    phone.write([], phone.layout()[1])
+    assert layout_of(web)["spaces"] == layout("Our shop", "box/t2", split("s1", "column", "box/t1"))
+
+
 def test_a_space_has_the_terminals_of_one_vm(web: VM, other: VM, connect: Connect) -> None:
     web.run("shop", "build")
     other.run("shop", "tests")

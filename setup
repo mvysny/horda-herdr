@@ -26,8 +26,10 @@ if tailscale debug prefs 2>/dev/null | grep -q '"RunSSH": *true'; then
     stop "Tailscale's own ssh server is on: tailscale set --ssh=false"
 fi
 # Ubuntu starts sshd at the first connection only, and it can't check its settings before.
+if systemctl -q is-active ssh.socket; then systemctl start ssh; fi
+# An sshd that is off stays off: it would let in this host's other users too.
 # The service is called sshd on Fedora, and ssh on Ubuntu.
-systemctl start sshd 2>/dev/null || systemctl start ssh
+systemctl -q is-active sshd || systemctl -q is-active ssh || stop "sshd doesn't run on this host: start it first"
 # What sshd has now is fine, so whatever is wrong with it below comes from here.
 sshd -t || stop "sshd doesn't take its settings, as they are without horda-herdr"
 

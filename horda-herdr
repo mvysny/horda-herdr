@@ -277,6 +277,50 @@ def panes_of(space: Json) -> Iterator[Json]:
         left += dicts_in(pane, "children")
 
 
+def parts_of(node: Json) -> list[Any] | None:
+    """The tabs of a space, or the panes of a tab or of a split; None for a pane that is none of these."""
+    root = node.get("root")
+    node = root if isinstance(root, dict) else node
+    parts = node.get("tabs", node.get("children"))
+    return parts if isinstance(parts, list) else None
+
+
+def only_joined(node: Any) -> bool:
+    """Takes all out of it but the panes of machines that are joined to the VM's core, whose terminals have
+    the machine's name before the id, `box/t3`, and says whether anything is left."""
+    if not isinstance(node, dict):
+        return False
+    if (parts := parts_of(node)) is not None:
+        parts[:] = [each for each in parts if only_joined(each)]
+        return bool(parts)
+    content = node.get("content")
+    terminal = content.get("terminal") if isinstance(content, dict) else None
+    return isinstance(terminal, str) and not _ID.fullmatch(terminal)
+
+
+def put_joined_back(before: list[Any], written: list[Any]) -> None:
+    """The phone isn't shown the panes of `only_joined`, so what it wrote lacks them: each goes back to where
+    it was, and what was around it comes back with it if the phone took that away."""
+    there: dict[str, list[Any]] = {}
+    left = list(written)
+    while left:
+        node = left.pop()
+        if isinstance(node, dict) and (parts := parts_of(node)) is not None:
+            left += parts
+            if isinstance(node.get("id"), str):
+                there[node["id"]] = parts
+
+    def put_back(before: list[Any], written: list[Any]) -> None:
+        for place, node in enumerate(before):
+            parts = parts_of(node) if isinstance(node, dict) else None
+            if parts is not None and isinstance(node.get("id"), str) and node["id"] in there:
+                put_back(parts, there[node["id"]])
+            elif only_joined(joined := copy.deepcopy(node)):
+                written.insert(place, joined)
+
+    put_back(before, written)
+
+
 def projects_in(found: bytes) -> list[str]:
     """The folders below the home that hold a mark, but none inside another, and never the home."""
     folders = {mark.rpartition(b"/")[0].decode(errors="replace") for mark in found.split(b"\0")[:-1]}
@@ -777,7 +821,8 @@ class VM:
         return "sp" + digest(self.uuid, folder)
 
     def _pruned(self, node: Any) -> bool:
-        """Takes the terminals that ended out of it, and says whether anything is left."""
+        """Takes the terminals that ended out of it, and those of joined machines, which `put_joined_back`
+        has to know of, and says whether anything is left."""
         if not isinstance(node, dict):
             return False
         content = node.get("content")
@@ -823,6 +868,7 @@ class VM:
         """The phone's layout of this VM's terminals, into the VM's own document."""
         value = copy.deepcopy(self.document) if isinstance(self.document, dict) else {}
         value["spaces"] = [self._space(each, outward=False) for each in spaces]
+        put_joined_back(dicts_in(self.document, "spaces"), value["spaces"])
         params = {"name": LAYOUT, "value": value, "version": self.document_version}
         try:
             answer = await self.ask("doc.set", params, WRITE_SECONDS)

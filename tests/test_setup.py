@@ -147,11 +147,28 @@ def test_a_key_that_was_cut_off_stops_it(setup: Setup) -> None:
     assert nothing_is_there()
 
 
-def test_sshd_is_started_before_it_is_asked(setup: Setup) -> None:
-    """As on an Ubuntu that nobody has logged in to yet, whose sshd can't check its settings before."""
-    setup.program_is("systemctl", '[ "$1" != start ] || rm -f /etc/ssh/sshd_config.d/05-others.conf')
+def test_an_sshd_that_is_off_stays_off(setup: Setup, tmp_path: Path) -> None:
+    asked = tmp_path / "asked"
+    setup.program_is("systemctl", f'echo "$*" >> {asked}\nexit 3')
+    setup.stops("sshd doesn't run")
+    assert "start" not in asked.read_text() and nothing_is_there()
+
+
+def test_an_sshd_that_waits_for_a_connection_is_started(setup: Setup, tmp_path: Path) -> None:
+    """As Ubuntu's, whose service is called ssh, and which can't check its settings before."""
+    up = tmp_path / "up"
+    setup.program_is(
+        "systemctl",
+        f"""case "$*" in
+            "-q is-active ssh.socket") ;;
+            "start ssh") touch {up}; rm -f {OTHERS} ;;
+            "-q is-active ssh" | "reload ssh") [ -e {up} ] ;;
+            *) exit 3 ;;
+        esac""",
+    )
     OTHERS.write_text("NoSuchWord yes\n")
     setup.install()
+    assert up.exists()
 
 
 def test_without_a_key_it_says_how(setup: Setup) -> None:

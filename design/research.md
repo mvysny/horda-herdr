@@ -25,6 +25,12 @@ herdr-core does with a terminal, and Horda with herdr-core, is in Horda's own `d
 - It doesn't show the terminals of machines that are joined to a core. **[docs, herdr-app#1702]**
 - On Android, a machine may show as offline though the core answered `hello` and `events.subscribe`. **[docs, herdr#6514; not met on the iPhone]**
 
+## R_herdr_app — What does herdr-app on a computer write into the document `herdr-app`?
+
+- Each machine's spaces go into that machine's own core, with the ids as they are there, without the machine's name. Panes move within a tab only. **[src, herdr-app at 81f54e0, `mirror.rs` `Document::capture`, `model.rs` `move_pane`]**
+- So a pane with another machine's terminal, `box/t3`, is an older version's or another program's: an agent of another machine that was kept went into a space of this one before herdr-app#1165. **[docs, its `CHANGELOG.md`; that such a pane is still around somewhere is unverified]**
+- A tab's root is always a split, `row`, `column` or `stack`, with the tab's id; a split has `children`, and each of these its own size. **[src, same, `model.rs` `Tab`, `layout.rs` `Kind`]**
+
 ## R_protocol — What in herdr-core's protocol does a program in between have to know?
 
 - It is in `schema/README.md` of github.com/herdrdev/herdr-core, and each method in `released.openrpc.json` beside it. **[docs]**
