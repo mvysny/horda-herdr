@@ -16,4 +16,3 @@ In this order.
 4. **With Horda:** its terminals in the spaces of its groups, by the label `horda_group`.
 5. **On the phone,** what wasn't tried: the app killed and started again, a terminal ended in the app, a night's sleep.
    And Android.
-6. A license, before it is published.
