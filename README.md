@@ -14,7 +14,7 @@ phone ──ssh as horda-herdr, the phone's key──▶ sshd on the host
                                                      └─ ssh as horda, its own key ──▶ the Gateway ──▶ herdr-core in each VM
 ```
 
-**It is a prototype.** An earlier version was tried with an iPhone, this one only with stand-ins for a phone. Don't put it on a
+**It is a prototype.** It works with an iPhone, on the first host that it was put on, since 2026-12-28. Don't put it on a
 host that you care about yet: see `design/ideas/try-on-a-real-phone.md`.
 
 **Whoever has the phone's key has a shell in every VM there.** The host stays closed to it.

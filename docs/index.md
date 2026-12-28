@@ -29,8 +29,8 @@ phone
   them, and keeps it off the host.
 - **horda-herdr** puts the terminals of all VMs together, so that the phone takes them for one herdr-core's.
 
-**It is a prototype,** and Herdr has no part in it. An earlier version was tried with an iPhone, this one only with programs
-that do what the phone does, on Fedora and Ubuntu. So try it on a host that you could install anew.
+**It is a prototype,** and Herdr has no part in it. It works with an iPhone, on the first host that it was put on, since
+2026-12-28; Android wasn't tried. So try it on a host that you could install anew.
 
 **Start here:** [set it up](setup.md), and then [use it](use.md).
 
