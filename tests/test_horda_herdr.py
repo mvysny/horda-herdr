@@ -1,6 +1,7 @@
 """What a phone sees of two VMs, `web` and `phone`, each with a real herdr-core."""
 
 import base64
+import json
 import struct
 import subprocess
 import time
@@ -450,6 +451,16 @@ def test_a_method_that_isnt_on_the_list_is_refused(web: VM, connect: Connect, me
     assert method not in phone.hello["methods"]
     params = {"argv": ["touch", "it-ran"], "path": "/etc/hostname", "terminal": phone.named("build")}
     assert refusal(phone, method, **params) == "unknown_method"
+
+
+def test_the_home_folder_is_the_one_that_the_vms_are_in(web: VM, connect: Connect) -> None:
+    phone = connect()
+    asked: dict[str, Any] = {"line": 'printf %s "$HOME"', "timeout": 10}
+    ran = phone.call("machine.exec", **asked)
+    assert base64.b64decode(ran["stdout"]) == b"/" and ran["code"] == 0
+    real = json.loads(web.hc("exec", "--json", asked["line"]))
+    assert {key: type(each) for key, each in ran.items()} == {key: type(each) for key, each in real.items()}
+    assert refusal(phone, "machine.exec", **asked, cwd="/web") == "unknown_method"
 
 
 def test_a_command_that_isnt_known_is_logged_and_not_run(web: VM, host: Host, connect: Connect) -> None:

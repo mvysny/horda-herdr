@@ -39,9 +39,10 @@ fine with the owner. They are a bit of a clutter, so once "Browse" works, look a
 
 ## Browse
 
-"New space", then "Browse", shows `~` alone, as `machine.exec` is refused (`D_known_commands`). Tap it, take what comes
-after `an unknown command` from the log, and answer that: `/` with the VMs in it, and a VM's folders from the VM itself,
-by a command of our own with the folder as an argument.
+"New space", then "Browse", asks for the home folder, and is told `/`. The command that lists a folder isn't known yet
+(`D_known_commands`), nor whether the app copes with `/` for a home. Tap it, take what
+comes after `an unknown command` from the log, and answer that: `/` with the VMs in it, and a VM's folders from the VM
+itself, by a command of our own with the folder as an argument.
 
 ## All else
 
