@@ -46,6 +46,8 @@ back_to_top: true
 back_to_top_text: Back to top
 
 aux_links:
+  "Horda":
+    - https://horda-ai.de/
   "Horda's Gateway":
     - https://mvysny.github.io/horda-gateway/
   "horda-herdr on GitHub":
