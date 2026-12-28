@@ -120,6 +120,8 @@ FORWARDED = {f"terminal.{each}" for each in ("get", "kill", "rm", "label", "atta
 """What goes to the VM of its `terminal` as it is."""
 ANSWERED = {"hello", "events.subscribe", "server.status", "terminal.run", "doc.get", "doc.set"}
 
+MOST_LOGGED = 2000
+"""Of a command that isn't known, in characters."""
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.]{0,39}")
 """What may be a name in the log: of a method, of a parameter or of an error."""
 _ID = re.compile(r"t[1-9][0-9b-df-hj-km-np-tv-z]*")
@@ -1203,6 +1205,8 @@ class Phone:
                 self._run(params, number)
             elif method in ANSWERED:
                 self._start(self._answer(method, params, number))
+            elif method == "machine.exec":
+                self._exec(params)
             else:
                 raise Refused("unknown_method", f'unknown method "{method[:40]}"', "see `hc schema`", -32601)
         except Refused as e:
@@ -1283,6 +1287,14 @@ class Phone:
         if not has(result, shape, *required):
             raise ValueError(f"its answer to {method} is none")
         return result
+
+    def _exec(self, params: Json) -> None:
+        """A command that the app itself runs without a terminal, as "Browse" does to list folders. It is
+        never passed on; those that are known would be answered here, and there are none yet. The log
+        gets the others whole, unlike any other value, as that is how to learn which ones to answer."""
+        command = {key: params[key] for key in ("line", "argv", "cwd") if key in params}
+        log(f"an unknown command: {json.dumps(command)[:MOST_LOGGED]}")
+        raise Refused("unknown_method", "horda-herdr doesn't know this command", code=-32601)
 
     def _run(self, params: Json, number: Any) -> None:
         folder = params.get("cwd")

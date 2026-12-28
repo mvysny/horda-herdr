@@ -19,6 +19,9 @@ herdr-core does with a terminal, and Horda with herdr-core, is in Horda's own `d
 - While there is no document `herdr-app`, it shows a space for each folder that terminals are in. With one, it shows the spaces of the document alone; a terminal in none of them is still in the Inbox when it needs the user. **[verified 2026-12-27]**
 - It takes a layout that somebody else wrote at once, on the `doc` event. **[verified 2026-12-27]**
 - "New space" offers the folders that terminals are in. A new terminal gets the folder of its space. A space goes with its last terminal. **[verified 2026-12-27]**
+- "Browse" in "New space" sends `machine.exec` twice, first with `line` and `timeout`, then with `argv` and `timeout`, the second also after the first was refused. Then it shows `~` alone, which does nothing. **[verified 2026-12-28]**
+- That `line` is `printf %s "$HOME"`. **[docs, herdr-app#1616, by a user who traced it on Windows]** What the `argv` is, is **[unverified]**.
+- It shows the empty spaces of a layout, and starts a terminal in one. Once a terminal is closed, the empty ones are gone, but not that of the terminal. **[verified 2026-12-28; that it writes the layout back without them is unverified]**
 - It labels a terminal that was looked at `herdr.seen=<turn>`. **[verified 2026-12-27; docs, herdr-app's `docs/labels.md`]**
 - It comes back by itself after a minute locked, and after a change from Wi-Fi to cellular. **[verified 2026-12-27, through Tailscale]**
 - It has no notifications: its settings say "soon". **[verified 2026-12-27]**

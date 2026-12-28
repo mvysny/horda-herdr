@@ -39,6 +39,7 @@ Every fact lives in exactly one of these; the others link to it.
 - **It answers a list of methods and refuses the rest,** `FORWARDED` and `ANSWERED`: a new one is a decision, as herdr-core's API also runs commands and reads files. See `D_list_of_methods`.
 - **One VM that is broken, slow or off never holds up the others,** nor the phone.
 - **The log gets names, never values:** a value may be what somebody typed. Nor what a login asked for, which may hold a secret.
+  The one exception is a command of `machine.exec` that isn't known, which the app put together: see `D_known_commands`.
 
 **As a Client of the Gateway.** Copied from the Gateway (`AGENTS.md`, `design/protocol.md` "What a Client should do",
 `design/architecture.md` "What may be lost, and to whom") and from Horda's invariants, which are the originals: when one

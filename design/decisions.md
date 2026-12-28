@@ -65,6 +65,15 @@ short list is less to read. On it is what Herdr Mobile was seen to ask for and w
 (`R_herdr_mobile`), and `terminal.send` and `terminal.keys`, which type as attaching does. A phone that asks for more
 is in the log.
 
+## D_known_commands — Why know the commands of `machine.exec` one by one, rather than pass them on?
+
+The app lists folders with it (`R_herdr_mobile`), and it could run anything. A command says nowhere which VM is
+meant, and a folder in it has the VM's name before it, somewhere in a line of shell: to pass it on would be to
+rewrite that line. So each command that is supported is answered here, by what it means; any other is refused, and
+logged whole: its `line`, `argv` and `cwd`, but never `env` or `input`. That log is the list of what is still
+missing, and it gets shorter with each one that is added (the owner's call, 2026-12-28). At first there are none.
+The price: a new version of the app may ask in other words, and then browsing is gone until they are added.
+
 ## D_strict_with_vms — Why does one wrong word of a VM's end its connection, rather than be left out or passed on?
 
 All VMs share one program, one stream to the phone and one layout, so what one says may break it for all: a time that

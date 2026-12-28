@@ -452,6 +452,21 @@ def test_a_method_that_isnt_on_the_list_is_refused(web: VM, connect: Connect, me
     assert refusal(phone, method, **params) == "unknown_method"
 
 
+def test_a_command_that_isnt_known_is_logged_and_not_run(web: VM, host: Host, connect: Connect) -> None:
+    phone = connect()
+    ran = web.home / "it-ran"
+    secret = {"env": {"SECRET": "hunter2"}, "input": "hunter2", "timeout": 10}
+    assert refusal(phone, "machine.exec", line=f"touch '{ran}'\n", **secret) == "unknown_method"
+    assert refusal(phone, "machine.exec", argv=["touch", str(ran)], cwd="/web", **secret) == "unknown_method"
+    assert refusal(phone, "machine.exec", argv=["x" * 100_000]) == "unknown_method"
+    assert not ran.exists()
+    log = host.log.read_text()
+    assert f"""an unknown command: {{"line": "touch '{ran}'\\n"}}\n""" in log
+    assert f"""an unknown command: {{"argv": ["touch", "{ran}"], "cwd": "/web"}}\n""" in log
+    assert "hunter2" not in log
+    assert max(map(len, log.splitlines())) < 2100
+
+
 def test_it_keeps_no_other_document(web: VM, connect: Connect) -> None:
     phone = connect()
     assert phone.call("doc.get", name="notes") == {"value": None, "version": 0}

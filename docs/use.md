@@ -39,7 +39,8 @@ sudo journalctl -t horda-herdr
 ```
 
 It says which VMs were reached, how many projects were found, and what the phone asked for, by name. What you typed is never in
-it.
+it. A command that the app runs by itself, and that horda-herdr doesn't know, is there in full, with its folders, after
+`an unknown command`.
 
 ## Update it
 

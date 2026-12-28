@@ -34,6 +34,15 @@ What follows from it:
 - **In any case, a VM without a project or a terminal has no space,** so no terminal can be started there from the phone.
   A space for its home would mend that, by one line in `VM.spaces`.
 
+**What came out, 2026-12-28:** 1 and 2 work. After 3, the phone takes all empty spaces away but that one, which is
+fine with the owner. They are a bit of a clutter, so once "Browse" works, look at them again: are they still needed?
+
+## Browse
+
+"New space", then "Browse", shows `~` alone, as `machine.exec` is refused (`D_known_commands`). Tap it, take what comes
+after `an unknown command` from the log, and answer that: `/` with the VMs in it, and a VM's folders from the VM itself,
+by a command of our own with the folder as an argument.
+
 ## All else
 
 - **What worked with the first version:** typing, a new terminal, a new space, a space renamed, a minute locked.
@@ -47,6 +56,7 @@ What follows from it:
 
 - `web: 12 projects` is what was found. How long after `web: connected` is it? (`Q_search`)
 - `web: the phone took 12 empty spaces away, 0 are left`: it wrote the layout back without them.
+- `an unknown command`: one of the app's, to be answered.
 - `refused: unknown_method`, after `asks` and a name: a method that was cut and is needed after all.
 - `web: its projects weren't found`, `a bug`, any other `refused`: to be looked into.
 
