@@ -71,8 +71,13 @@ The app lists folders with it (`R_herdr_mobile`), and it could run anything. A c
 meant, and a folder in it has the VM's name before it, somewhere in a line of shell: to pass it on would be to
 rewrite that line. So each command that is supported is answered here, by what it means; any other is refused, and
 logged whole: its `line`, `argv` and `cwd`, but never `env` or `input`. That log is the list of what is still
-missing, and it gets shorter with each one that is added (the owner's call, 2026-12-28). The first is the one for
-the home folder, which is `/` here, with the VMs in it.
+missing, and it gets shorter with each one that is added (the owner's call, 2026-12-28).
+
+There are two. The home folder is `/` here, with the VMs in it. And `ls -1p` has its folder as `cwd`, apart from
+the command: in `/` the answer is the VMs, and below that the VM that the folder names is asked, with the same words, which
+are ours. No other VM is ever tried. Where to stop: a command whose folder has to be picked out of a line of shell, or an app that
+changes its words again and again. Then "Browse" goes, or herdr-core gets a method that lists folders, as
+herdr-app#1616 asks for.
 The price: a new version of the app may ask in other words, and then browsing is gone until they are added.
 
 ## D_strict_with_vms — Why does one wrong word of a VM's end its connection, rather than be left out or passed on?
@@ -120,12 +125,10 @@ A VM's own document may have panes with a terminal of a machine that is joined t
 writes. Why not show them, with an id that is nobody's: the phone may take away what it doesn't know, and they would
 be gone again.
 
-**An empty space for each project** that is found in a VM, by Horda's search, is on trial from 2026-12-27, the owner's
-idea: without it, the phone knows only the folders that terminals are in, and nothing in the protocol gives it others
-(`R_protocol`). Herdr Mobile takes a space away with its last terminal, so it may take these away as well, and that is
-fine if it keeps their folders. Those that it took away while they were empty stay away until it connects again, else the
-two would go on for ever; the log says how many. They never go into a VM's own document, which herdr-app reads too. The
-search runs in each VM for each connection, as nothing is kept on the host, and nobody waits for it.
+**Why no empty space for each project** of a VM: that was tried with a real phone on 2026-12-27 and 28, for a phone that
+otherwise knows only the folders that terminals are in. They were many, a clutter, and the app took them away with
+the next terminal that was closed (`R_herdr_mobile`). "Browse" reaches every folder without them, and without a search
+through each VM's home at each connection.
 
 A folder is shown as `/web/home/alice/shop` as a new terminal comes with its space's folder and nothing else
 that would say which VM is meant.

@@ -8,9 +8,6 @@ nav_order: 3
 ## What you see
 
 - **Each space has its VM's name before it,** `web: shop`: the terminals of the project `shop` in the VM `web`.
-- **Each project in a VM is an empty space** until it has a terminal. A project is a folder in the home with a `.git` or a
-  build tool's file, such as `pom.xml` or `package.json`. They come some seconds after the rest. This is on trial: whether the
-  app keeps them is still to be seen.
 - **A folder has its VM before it,** `/web/home/alice/projects/shop`. So a new terminal goes to the VM that its folder names.
 - **A VM that is shut down** takes its terminals off the list; they end with it. It is back by itself once it runs. The phone
   can't start a VM.
@@ -22,7 +19,9 @@ nav_order: 3
 
 The phone shows the terminals that herdr-core keeps in the VMs. They are started:
 
-- **On the phone,** in the space of a project. In one that has a terminal this was tried; in an empty one, not yet.
+- **On the phone,** in a space that is there, or in a new one: "New space" offers the folders that have a terminal, and
+  "Browse" is for all others. It starts with the VMs, and goes on with the folders of the one that you pick. "Browse" wasn't
+  tried on a real phone yet.
 - **In a VM,** with `hc run`, or Herdr's own app:
 
   ```
@@ -38,7 +37,7 @@ The phone shows the terminals that herdr-core keeps in the VMs. They are started
 sudo journalctl -t horda-herdr
 ```
 
-It says which VMs were reached, how many projects were found, and what the phone asked for, by name. What you typed is never in
+It says which VMs were reached, and what the phone asked for, by name. What you typed is never in
 it. A command that the app runs by itself, and that horda-herdr doesn't know, is there in full, with its folders, after
 `an unknown command`.
 

@@ -9,8 +9,9 @@ are one core:
 - A terminal's id has its VM in it: `t3` of one VM is `t3k7b2` here, see `VM.tag`.
 - A folder has its VM before it, `/web/home/alice/shop`, which also says where a new terminal goes.
 - The layout, herdr-app's document `herdr-app`, is put together from the VMs' own, with a space for
-  each of Horda's groups of tabs whose terminals are in none, and an empty one for each project that
-  is found in the VM; what the phone writes goes back into the VMs' own.
+  each of Horda's groups of tabs whose terminals are in none; what the phone writes goes back into the
+  VMs' own.
+- When the phone browses folders, the VMs are the folders in `/`; what is in theirs, each VM says.
 
 It ends with the connection, and keeps nothing on the host. What a VM says is a stranger's word: it is
 read as JSON alone, by `parse`, has to be of the kind that herdr-core's schema says, `TERMINAL`, and an
@@ -52,23 +53,6 @@ CONNECT = (
     'echo "$HOME"; exec "$p" connect\''
 )
 """What the phone itself asks for, but that the VM's home folder comes first."""
-
-_MARKS = (
-    *(".git", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"),
-    *("Gemfile", "pyproject.toml", "setup.py", "go.mod", "Cargo.toml", "package.json"),
-)
-_IS_MARK = " -o ".join(f"-name {mark}" for mark in _MARKS)
-FIND_PROJECTS = (
-    rf"nice find -L ~/ -mindepth 1 \( {_IS_MARK} \) -printf '%P\0' -prune"
-    r" -o \( -name '.*' -o -name node_modules -o -path ~/snap"
-    r" -o -samefile / -o -fstype proc -o -fstype sysfs -o -fstype devtmpfs \) -prune"
-    r" -o -type d -exec test -e '{}/.git' \; -printf '%P/.git\0' -prune"
-)
-"""Horda's own search, `LIST_COMMAND` of `horda/folders.py` there, but that it prints only the marks of
-projects. It means the same in bash and fish."""
-FIND_SECONDS = 60
-MOST_FOUND = 4 << 20
-MOST_PROJECTS = 200
 
 GATEWAY_VERSION = 1
 """Of the Gateway's protocol, as its reports say it."""
@@ -122,6 +106,9 @@ ANSWERED = {"hello", "events.subscribe", "server.status", "terminal.run", "doc.g
 
 ASKS_HOME = 'printf %s "$HOME"'
 """The app's first command when it browses. The home here is `/`, as the VMs are in there."""
+LISTS_FOLDER = ["ls", "-1p"]
+"""Its next one, with the folder as `cwd`: a line for each entry, a `/` after a folder's."""
+LIST_SECONDS = 10
 MOST_LOGGED = 2000
 """Of a command that isn't known, in characters."""
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_.]{0,39}")
@@ -149,12 +136,16 @@ TERMINAL |= dict.fromkeys(("exit_code", "signal"), (I32, None))
 """What herdr-core's schema says of a terminal, for `fits`: a phone that got anything else might read
 none of the terminals. The schema only grows, so what isn't here may come and passes."""
 REQUIRED = ("address", "labels", "argv", "cwd", "state", "created_ms", "screen", "cols", "rows")
+ENDED: Json = {"code": (I32, None), "signal": (I32, None), "ms": U64, "stdout": str, "stderr": str}
+ENDED |= {"timed_out": bool, "truncated": bool}
+"""The same of a command that ended; what it printed is base64."""
 ANSWERS: dict[str, tuple[Json, tuple[str, ...]]] = {
     "terminal.get": (TERMINAL, REQUIRED),
     "terminal.run": (TERMINAL, REQUIRED),
     "terminal.attach": ({"channel": U32, "terminal": TERMINAL}, ("channel",)),
+    "machine.exec": (ENDED, tuple(ENDED)),
 }
-"""For the methods whose answer has a terminal in it: its shape, and what has to be there."""
+"""For the methods whose answer the phone reads: its shape, and what has to be there."""
 
 
 def log(what: str) -> None:
@@ -264,6 +255,12 @@ def message(**words: Any) -> bytes:
     return json.dumps({"jsonrpc": "2.0", **words}).encode()
 
 
+def printed(what: str) -> Json:
+    """The answer to a command that printed this, as herdr-core would say it."""
+    ended = {"code": 0, "signal": None, "ms": 0, "timed_out": False, "truncated": False}
+    return {**ended, "stdout": base64.b64encode(what.encode()).decode(), "stderr": ""}
+
+
 def dicts_in(value: Any, key: str) -> list[Json]:
     """The list under the key, as far as it is one: of spaces, tabs or panes."""
     found = value.get(key) if isinstance(value, dict) else None
@@ -325,16 +322,6 @@ def put_joined_back(before: list[Any], written: list[Any]) -> None:
     put_back(before, written)
 
 
-def projects_in(found: bytes) -> list[str]:
-    """The folders below the home that hold a mark, but none inside another, and never the home."""
-    folders = {mark.rpartition(b"/")[0].decode(errors="replace") for mark in found.split(b"\0")[:-1]}
-    projects: list[str] = []
-    for folder in sorted(folders - {""}, key=lambda each: each.split("/")):
-        if not projects or not folder.startswith(projects[-1] + "/"):
-            projects.append(folder)
-    return projects
-
-
 def digest(*words: str) -> str:
     return hashlib.md5("\0".join(words).encode(), usedforsecurity=False).hexdigest()
 
@@ -392,9 +379,6 @@ class VM:
         self.home = ""
         self.records: dict[str, Json] = {}
         """Its terminals by their own ids, as it describes them."""
-        self.projects: list[str] | None = None
-        """The folders of its projects, once they are found, without those whose space the phone took
-        away while it was empty."""
         self.document: Any = None
         self.document_version = 0
         self.ready = False
@@ -476,9 +460,9 @@ class VM:
             await asyncio.sleep(delay)
 
     @contextlib.asynccontextmanager
-    async def _started(self, command: str, stdin: int = subprocess.DEVNULL) -> AsyncIterator[Process]:
+    async def _started(self, command: str) -> AsyncIterator[Process]:
         """A program in the VM, once the Gateway has let us in. It ends with the block."""
-        child = await ask_gateway(f"run {self.uuid} {command}", stdin=stdin)
+        child = await ask_gateway(f"run {self.uuid} {command}", stdin=subprocess.PIPE)
         assert child.stdout
         try:
             gateway = parse(await child.stdout.readline() or b'{"message": "no answer"}')
@@ -490,7 +474,7 @@ class VM:
                 child.terminate()
 
     async def _session(self) -> None:
-        async with self._started(CONNECT, stdin=subprocess.PIPE) as child:
+        async with self._started(CONNECT) as child:
             assert child.stdin and child.stdout
             async with asyncio.timeout(CONNECT_SECONDS):
                 home = (await child.stdout.readline()).decode(errors="replace").strip()
@@ -506,31 +490,9 @@ class VM:
             self.home = home.rstrip("/")
             self._reader, self._writer = child.stdout, child.stdin
             self.call("events.subscribe", {}, self._subscribed)
-            finding = asyncio.create_task(self._find_projects())
-            try:
-                while True:
-                    await self._frame(*await read_frame(child.stdout, MOST_FROM_VM))
-                    await self.phone.room()
-            finally:
-                finding.cancel()
-
-    async def _find_projects(self) -> None:
-        """Once, as it takes seconds in a big home; nobody waits for it."""
-        if self.projects is not None:
-            return
-        found = b""
-        try:
-            async with asyncio.timeout(FIND_SECONDS), self._started(FIND_PROJECTS) as child:
-                assert child.stdout
-                while len(found) < MOST_FOUND and (more := await child.stdout.read(1 << 16)):
-                    found += more
-        except (OSError, ValueError) as e:
-            log(f"{self.name}: its projects weren't found: {type(e).__name__}: {str(e)[:200]!r}")
-            return
-        projects = projects_in(found)
-        log(f"{self.name}: {len(projects)} projects")
-        self.projects = [f"{self.home}/{each}" for each in projects[:MOST_PROJECTS]]
-        self.phone.lay_out()
+            while True:
+                await self._frame(*await read_frame(child.stdout, MOST_FROM_VM))
+                await self.phone.room()
 
     def drop(self, why: str) -> None:
         """Ends its connection from outside of `_session`."""
@@ -791,7 +753,7 @@ class VM:
 
     def spaces(self) -> list[Json]:
         """Its own, without the terminals that ended, and with those that are in none, for the
-        phone; then an empty one for each project that has none."""
+        phone."""
         spaces = []
         for space in copy.deepcopy(dicts_in(self.document, "spaces")):
             space["tabs"] = [tab for tab in dicts_in(space, "tabs") if self._pruned(tab.get("root"))]
@@ -804,7 +766,7 @@ class VM:
                 continue
             if self.own.get(own, 0) > time.monotonic():
                 continue
-            space_id = self._space_id(folder)
+            space_id = "sp" + digest(self.uuid, folder)
             alike = [each for each in spaces if each.get("folder") == folder]
             made = next((each for each in alike if each.get("id") == space_id), alike[0] if alike else None)
             if made is None:
@@ -816,13 +778,7 @@ class VM:
             labels = record.get("labels")
             program = labels.get("horda_program") if isinstance(labels, dict) else None
             made["tabs"].append({"id": tab, "name": record.get("name") or program or "", "root": root})
-        for folder in self.projects or []:
-            if all(each.get("folder") != folder for each in spaces):
-                spaces.append({"folder": folder, "id": self._space_id(folder), "name": "", "tabs": []})
         return [self._space(space, outward=True) for space in spaces]
-
-    def _space_id(self, folder: str) -> str:
-        return "sp" + digest(self.uuid, folder)
 
     def _pruned(self, node: Any) -> bool:
         """Takes the terminals that ended out of it, and those of joined machines, which `put_joined_back`
@@ -857,16 +813,6 @@ class VM:
             own = pane["terminal"]
             pane["terminal"] = self.out_id(own) if outward else own.removesuffix(self.tag)
         return space
-
-    def forget_projects(self, folders: set[Any]) -> None:
-        """Those whose empty space the phone took away: it would do so again, for ever."""
-        before = self.projects or []
-        left = [each for each in before if self.out_folder(each) not in folders]
-        if len(left) < len(before):
-            log(
-                f"{self.name}: the phone took {len(before) - len(left)} empty spaces away, {len(left)} are left"
-            )
-            self.projects = left
 
     async def write(self, spaces: list[Json]) -> None:
         """The phone's layout of this VM's terminals, into the VM's own document."""
@@ -1168,13 +1114,8 @@ class Phone:
         return {"version": version}
 
     async def _write(self, vm: VM, spaces: list[Json]) -> None:
-        # The empty ones are the projects', which are found anew: no VM's own layout gets them.
-        before = self._shown.get(vm.uuid, [])
-        filled = [each for each in spaces if each.get("tabs")]
-        if filled != [each for each in before if each["tabs"]]:
-            await vm.write(filled)
-        empty = {each["folder"] for each in before if not each["tabs"]}
-        vm.forget_projects(empty - {str(each.get("folder")) for each in spaces})
+        if spaces != self._shown.get(vm.uuid, []):
+            await vm.write(spaces)
 
     # Requests.
 
@@ -1265,6 +1206,13 @@ class Phone:
                     return vm, own
         raise Refused("not_found", f"no terminal {json.dumps(address)}", "see `hc ls --all`")
 
+    def _vm_of_folder(self, folder: Any) -> tuple[VM, str]:
+        """The VM that a folder is in, and what the folder is called there."""
+        for vm in self._ready():
+            if isinstance(folder, str) and (own := vm.in_folder(folder)):
+                return vm, own
+        raise Refused("invalid_params", "pick a folder of a VM, such as /web/home/alice")
+
     def _forward(self, method: str, params: Json, number: Any) -> None:
         vm, own = self._vm_of(params.get("terminal"))
 
@@ -1296,20 +1244,30 @@ class Phone:
         others whole, unlike any other value, as that is how to learn which ones to answer."""
         command = {key: params[key] for key in ("line", "argv", "cwd") if key in params}
         if command == {"line": ASKS_HOME}:
-            printed = base64.b64encode(b"/").decode()
-            ended = {"code": 0, "signal": None, "timed_out": False, "truncated": False, "ms": 0}
-            self._reply(number, {**ended, "stdout": printed, "stderr": ""})
+            self._reply(number, printed("/"))
+        elif command == {"argv": LISTS_FOLDER, "cwd": params.get("cwd")}:
+            self._list_folder(params["cwd"], number)
+        else:
+            log(f"an unknown command: {json.dumps(command)[:MOST_LOGGED]}")
+            raise Refused("unknown_method", "horda-herdr doesn't know this command", code=-32601)
+
+    def _list_folder(self, folder: Any, number: Any) -> None:
+        """The VMs are what is in `/`. What is in a folder of a VM's, that VM says."""
+        if folder == "/":
+            self._reply(number, printed("".join(f"{vm.name}/\n" for vm in self._ready())))
             return
-        log(f"an unknown command: {json.dumps(command)[:MOST_LOGGED]}")
-        raise Refused("unknown_method", "horda-herdr doesn't know this command", code=-32601)
+        vm, own = self._vm_of_folder(folder)
+
+        def answered(answer: Json) -> None:
+            if "result" in answer:
+                self._reply(number, self._checked("machine.exec", answer["result"]))
+            else:
+                self._refuse(number, Refused.by_core(answer).error)
+
+        vm.call("machine.exec", {"argv": LISTS_FOLDER, "cwd": own, "timeout": LIST_SECONDS}, answered)
 
     def _run(self, params: Json, number: Any) -> None:
-        folder = params.get("cwd")
-        for vm in self._ready():
-            if isinstance(folder, str) and (own := vm.in_folder(folder)):
-                break
-        else:
-            raise Refused("invalid_params", "pick a folder of a VM, such as /web/home/alice")
+        vm, own = self._vm_of_folder(params.get("cwd"))
 
         def answered(answer: Json) -> None:
             if "result" not in answer:

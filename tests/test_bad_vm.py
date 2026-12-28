@@ -81,6 +81,21 @@ def test_a_request_that_a_vm_never_answers_is_answered(web: VM, other: VM, conne
     web_goes_on(web, phone)
 
 
+@pytest.mark.parametrize(
+    ("how", "why"),
+    [("nothing", "connection to phone was lost"), ("no answer to machine.exec", "phone doesn't answer")],
+)
+def test_a_vm_that_lists_no_folder_fails_alone(
+    web: VM, other: VM, connect: Connect, how: str, why: str
+) -> None:
+    other.core_goes_bad(how)
+    phone = connect()
+    phone.named("bad")
+    with pytest.raises(Refusal, match=why):
+        phone.call("machine.exec", argv=["ls", "-1p"], cwd="/phone/home")
+    web_goes_on(web, phone)
+
+
 def test_a_layout_that_a_vm_never_takes_is_written_into_the_others(
     web: VM, other: VM, connect: Connect
 ) -> None:

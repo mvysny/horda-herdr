@@ -36,7 +36,7 @@ Every fact lives in exactly one of these; the others link to it.
 - **sshd's `ForceCommand` ties its user to it,** whatever a login asks for; `setup` writes that before it makes the user.
 - **No shell on the host, and nothing of a phone's or a VM's in a command there:** programs start from lists of arguments, and the only part that varies is a VM's UUID from the Gateway's report.
 - **What a VM says is a stranger's word.** An id, a channel or a layout of one VM's only ever means that VM's: ids get its tag on the way out, and lose it only on the way to the same VM.
-- **It answers a list of methods and refuses the rest,** `FORWARDED` and `ANSWERED`: a new one is a decision, as herdr-core's API also runs commands and reads files. See `D_list_of_methods`.
+- **It answers a list of methods and refuses the rest,** `FORWARDED` and `ANSWERED`: a new one is a decision, as herdr-core's API also runs commands and reads files. See `D_list_of_methods`. Of `machine.exec` it knows single commands, and never passes one on: `D_known_commands`.
 - **One VM that is broken, slow or off never holds up the others,** nor the phone.
 - **The log gets names, never values:** a value may be what somebody typed. Nor what a login asked for, which may hold a secret.
   The one exception is a command of `machine.exec` that isn't known, which the app put together: see `D_known_commands`.
@@ -67,7 +67,6 @@ changes there, it changes here.
 - **A link out of `docs/` is a whole URL,** as the site has nothing else of the repository; between its pages it is `page.md`.
 - **The words:** a *host* runs the VMs; a *Client* is a program that asks a Gateway, as this one and Horda do; a *core* is a herdr-core.
 - **The formats of Horda's labels are Horda's:** `horda_group` and `horda_program`, see `horda/herdr.py` there. Without them it goes by folders.
-- **What a project is, is Horda's too:** `FIND_PROJECTS` follows `LIST_COMMAND` of `horda/folders.py` there.
 - **`setup` and `uninstall` stay simple on purpose,** as their reader runs them as root: from top to bottom, a comment for each step, no options, no undo, nothing for older versions, and no function but `stop`. What would need more goes into `docs/` as a command, or isn't done. See `D_simple_setup`.
 - **Whatever a review or a host finds gets a test that was seen to fail.**
 - **Commit to master when a piece of work is done; push only when asked.**
