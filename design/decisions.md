@@ -130,5 +130,9 @@ otherwise knows only the folders that terminals are in. They were many, a clutte
 the next terminal that was closed (`R_herdr_mobile`). "Browse" reaches every folder without them, and without a search
 through each VM's home at each connection.
 
+**A space is `shop (web)`, not `web: shop`,** as the app makes a space's icon from the first letter of its name, and all of a
+VM's had the same one (the owner's call, 2026-12-28). The price: where the app cuts a long name off, the VM is what is
+lost, and a VM may choose a name that is long, or `shop (phone)`. The folder still begins with the VM.
+
 A folder is shown as `/web/home/alice/shop` as a new terminal comes with its space's folder and nothing else
 that would say which VM is meant.

@@ -20,10 +20,10 @@ def web_goes_on(web: VM, phone: Phone) -> None:
     phone.frame(channel, DATA, b"echo sum-$((40 + 2))\r")
     phone.until(lambda: b"sum-42" in phone.output.get(channel, b""))
     assert time.monotonic() - began < 2
-    phone.until(lambda: "shell" in phone.spaces().get("web: shop", []))
+    phone.until(lambda: "shell" in phone.spaces().get("shop (web)", []))
     web.shut_down()
     phone.until(lambda: all(not each["cwd"].startswith("/web/") for each in phone.terminals.values()))
-    phone.until(lambda: "web: shop" not in phone.spaces())
+    phone.until(lambda: "shop (web)" not in phone.spaces())
 
 
 @pytest.mark.parametrize("how", WORDS)
@@ -103,14 +103,14 @@ def test_a_layout_that_a_vm_never_takes_is_written_into_the_others(
     web.run("shop", "build")
     phone = connect()
     spaces, version = phone.layout()
-    assert [each["name"] for each in spaces] == ["phone: bad", "web: shop"]
+    assert [each["name"] for each in spaces] == ["bad (phone)", "shop (web)"]
     for each in spaces:
         each["name"] += " again"
     with pytest.raises(Refusal, match="phone doesn't answer"):
         phone.write(spaces, version)
-    phone.until_spaces({"phone: bad": ["bad"], "web: shop again": ["build"]})
+    phone.until_spaces({"bad (phone)": ["bad"], "shop again (web)": ["build"]})
     web.shut_down()
-    phone.until_spaces({"phone: bad": ["bad"]})
+    phone.until_spaces({"bad (phone)": ["bad"]})
 
 
 def test_a_space_in_no_folder_keeps_no_layout_from_being_written(
@@ -120,12 +120,12 @@ def test_a_space_in_no_folder_keeps_no_layout_from_being_written(
     web.run("shop", "build")
     phone = connect()
     spaces, version = phone.layout()
-    [odd] = [each for each in spaces if each["name"] == "phone: odd"]
+    [odd] = [each for each in spaces if each["name"] == "odd (phone)"]
     assert odd["folder"] == f"/phone{other.home}"
-    [ours] = [each for each in spaces if each["name"] == "web: shop"]
-    ours["name"] = "web: ours"
+    [ours] = [each for each in spaces if each["name"] == "shop (web)"]
+    ours["name"] = "ours (web)"
     phone.write(spaces, version)
-    phone.until_spaces({"phone: odd": ["note"], "phone: bad": ["bad"], "web: ours": ["build"]})
+    phone.until_spaces({"odd (phone)": ["note"], "bad (phone)": ["bad"], "ours (web)": ["build"]})
 
 
 def test_a_core_that_ends_before_it_told_its_terminals_is_asked_again(

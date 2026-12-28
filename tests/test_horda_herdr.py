@@ -185,9 +185,13 @@ def test_each_folder_is_a_space_with_its_vms_name(web: VM, other: VM, connect: C
     web.run("", "home")
     other.run("shop", "tests")
     phone = connect()
-    assert phone.spaces() == {"web: shop": ["build", "agent"], "web: ~": ["home"], "phone: shop": ["tests"]}
+    assert phone.spaces() == {
+        "shop (web)": ["build", "agent"],
+        "~ (web)": ["home"],
+        "shop (phone)": ["tests"],
+    }
     folders = {each["name"]: each["folder"] for each in phone.layout()[0]}
-    assert folders["web: shop"] == f"/web{web.home}/shop"
+    assert folders["shop (web)"] == f"/web{web.home}/shop"
     assert layout_of(web) is None, "looking writes nothing"
 
 
@@ -196,16 +200,16 @@ def test_hordas_terminals_are_in_the_spaces_of_its_groups(web: VM, connect: Conn
     labels = ("--label", f"horda_group={group}", "--label", "horda_program=lazygit")
     web.run("work/shop/src", None, *labels)
     web.run("work/shop", "build")
-    assert connect().spaces() == {"web: shop": ["lazygit", "build"]}
+    assert connect().spaces() == {"shop (web)": ["lazygit", "build"]}
 
 
 def test_a_space_goes_with_its_last_terminal(web: VM, connect: Connect) -> None:
     web.run("shop", "build")
     own = web.run("blog", "agent")
     phone = connect()
-    assert phone.spaces() == {"web: shop": ["build"], "web: blog": ["agent"]}
+    assert phone.spaces() == {"shop (web)": ["build"], "blog (web)": ["agent"]}
     web.hc("kill", own)
-    phone.until_spaces({"web: shop": ["build"]})
+    phone.until_spaces({"shop (web)": ["build"]})
 
 
 def test_what_the_phone_writes_goes_into_the_vms_own_layout(web: VM, other: VM, connect: Connect) -> None:
@@ -213,10 +217,10 @@ def test_what_the_phone_writes_goes_into_the_vms_own_layout(web: VM, other: VM, 
     other.run("shop", "tests")
     phone = connect()
     spaces, version = phone.layout()
-    [mine] = [each for each in spaces if each["name"] == "web: shop"]
-    mine["name"], mine["tabs"][0]["name"] = "web: Our shop", "compiler"
+    [mine] = [each for each in spaces if each["name"] == "shop (web)"]
+    mine["name"], mine["tabs"][0]["name"] = "Our shop (web)", "compiler"
     phone.write(spaces, version)
-    assert phone.spaces() == {"web: Our shop": ["compiler"], "phone: shop": ["tests"]}
+    assert phone.spaces() == {"Our shop (web)": ["compiler"], "shop (phone)": ["tests"]}
     [written] = layout_of(web)["spaces"]
     assert (written["name"], written["folder"]) == ("Our shop", f"{web.home}/shop")
     assert written["tabs"][0]["root"]["children"][0]["content"] == {"terminal": own}
@@ -233,14 +237,14 @@ def test_the_phone_has_time_to_place_its_own_terminal(web: VM, connect: Connect)
     time.sleep(1)  # LAYOUT_SECONDS is over by now
     assert phone.spaces() == {}
     phone.write([space(folder, "new", made)], phone.layout()[1])
-    phone.until_spaces({"web: new": ["tab 1"]})
+    phone.until_spaces({"new (web)": ["tab 1"]})
 
 
 def test_a_terminal_that_the_phone_never_placed_gets_a_space(web: VM, connect: Connect) -> None:
     (web.home / "shop").mkdir()
     phone = connect()
     phone.call("terminal.run", cwd=f"/web{web.home}/shop", name="mine")
-    phone.until_spaces({"web: shop": ["mine"]})
+    phone.until_spaces({"shop (web)": ["mine"]})
 
 
 def test_a_layout_that_something_in_the_vm_wrote_is_shown(web: VM, connect: Connect) -> None:
@@ -250,10 +254,10 @@ def test_a_layout_that_something_in_the_vm_wrote_is_shown(web: VM, connect: Conn
     value = {"spaces": [space(f"{web.home}/shop", "Ours", own)], "theirs": 1}
     web.ask("doc.set", name="herdr-app", value=value, version=0)
     phone.until(lambda: any(each["type"] == "doc" for each in phone.events))
-    phone.until_spaces({"web: Ours": ["tab 1"]})
+    phone.until_spaces({"Ours (web)": ["tab 1"]})
     spaces, version = phone.layout()
     assert version > before
-    spaces[0]["name"] = "web: Mine"
+    spaces[0]["name"] = "Mine (web)"
     phone.write(spaces, version)
     assert layout_of(web)["theirs"] == 1, "what isn't understood stays"
 
@@ -280,10 +284,10 @@ def test_panes_of_a_joined_machine_stay_where_the_phone_doesnt_see_them(web: VM,
     before = layout("shop", "box/t2", build, split("s1", "column", "box/t1", agent))
     web.ask("doc.set", name="herdr-app", value={"spaces": before}, version=0)
     phone = connect()
-    assert phone.spaces() == {"web: shop": ["both"]}
+    assert phone.spaces() == {"shop (web)": ["both"]}
 
     spaces, version = phone.layout()
-    spaces[0]["name"] = "web: Our shop"
+    spaces[0]["name"] = "Our shop (web)"
     phone.write(spaces, version)
     after = layout("Our shop", "box/t2", build, split("s1", "column", "box/t1", agent))
     assert layout_of(web)["spaces"] == after, "each is where it was"
@@ -296,6 +300,28 @@ def test_panes_of_a_joined_machine_stay_where_the_phone_doesnt_see_them(web: VM,
 
     phone.write([], phone.layout()[1])
     assert layout_of(web)["spaces"] == layout("Our shop", "box/t2", split("s1", "column", "box/t1"))
+
+
+@pytest.mark.parametrize(
+    ("typed", "kept"),
+    [
+        ("ours (web)", "ours"),
+        ("ours", "ours"),
+        ("shop (web) 2", "shop 2"),
+        ("a (web) b (web)", "a (web) b"),
+        ("shop (phone)", "shop (phone)"),
+    ],
+)
+def test_a_new_name_of_a_space_is_kept_without_the_vms(
+    web: VM, connect: Connect, typed: str, kept: str
+) -> None:
+    web.run("shop", "build")
+    phone = connect()
+    spaces, version = phone.layout()
+    spaces[0]["name"] = typed
+    phone.write(spaces, version)
+    phone.until_spaces({f"{kept} (web)": ["build"]})
+    assert [each["name"] for each in layout_of(web)["spaces"]] == [kept]
 
 
 def test_a_space_has_the_terminals_of_one_vm(web: VM, other: VM, connect: Connect) -> None:
@@ -319,11 +345,11 @@ def test_a_vm_that_is_shut_down_takes_its_terminals_along(web: VM, other: VM, co
     build, channel = phone.named("build"), phone.attach(phone.named("build"))
     web.shut_down()
     phone.until(lambda: build not in phone.terminals and channel in phone.closed)
-    phone.until_spaces({"phone: shop": ["tests"]})
+    phone.until_spaces({"shop (phone)": ["tests"]})
     web.start()
     web.run("shop", "again")
     phone.named("again")
-    phone.until_spaces({"web: shop": ["again"], "phone: shop": ["tests"]})
+    phone.until_spaces({"shop (web)": ["again"], "shop (phone)": ["tests"]})
 
 
 def test_a_connection_that_is_lost_comes_back(web: VM, connect: Connect) -> None:
@@ -343,7 +369,7 @@ def test_a_connection_that_is_lost_comes_back(web: VM, connect: Connect) -> None
 def test_a_vm_without_herdr_core_is_left_out(web: VM, other: VM, connect: Connect) -> None:
     other.core_is("")
     web.run("shop", "build")
-    assert connect().spaces() == {"web: shop": ["build"]}
+    assert connect().spaces() == {"shop (web)": ["build"]}
 
 
 @pytest.mark.parametrize(
@@ -361,7 +387,7 @@ def test_a_vm_whose_core_is_broken_holds_up_nobody(web: VM, other: VM, connect: 
     web.run("shop", "build")
     began = time.monotonic()
     phone = connect()
-    assert phone.spaces() == {"web: shop": ["build"]}
+    assert phone.spaces() == {"shop (web)": ["build"]}
     assert time.monotonic() - began < 6
     phone.call("terminal.kill", terminal=phone.named("build"))
 

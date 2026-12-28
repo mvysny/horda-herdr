@@ -29,6 +29,7 @@ look alike, and a VM that comes and goes. If they are fine, this file goes, and 
 - **What worked with the first version:** typing, a new terminal, a new space, a space renamed, a minute locked.
 - **The app killed and started again,** 2026-12-28: the log says `the phone left`, and it is back with all it had.
 - **What was never tried:** a night's sleep.
+- **`shop (web)` as the name of a space:** are the icons of use now, and is the VM still seen with a long name, also in the Inbox?
 - **Two that look alike:** a VM may give its terminal any name, also that of another VM's. Is it always seen whose a
   terminal is, also where the app shows neither its space nor its folder? If not, the VM's name goes before the terminal's as
   well. The same for two terminals without a name in one space, and for worktrees of one name in two projects.

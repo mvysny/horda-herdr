@@ -105,7 +105,7 @@ others in, or if another file of sshd's keeps its rules from holding.
    sudo ./setup 'ssh-ed25519 AAAA… herdr-mobile'
    ```
 
-5. **Connect again.** The terminal `hello` is there, in the space `web: ~` if its VM is called `web`. For a terminal in another folder, see [Start a terminal](use.md#start-a-terminal).
+5. **Connect again.** The terminal `hello` is there, in the space `~ (web)` if its VM is called `web`. For a terminal in another folder, see [Start a terminal](use.md#start-a-terminal).
 
 If something is missing, [the log](use.md#see-what-it-did) says which VMs it reached, or why it didn't get
 to the Gateway.

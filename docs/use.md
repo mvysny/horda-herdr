@@ -7,12 +7,12 @@ nav_order: 3
 
 ## What you see
 
-- **Each space has its VM's name before it,** `web: shop`: the terminals of the project `shop` in the VM `web`.
+- **Each space has its VM's name after it,** `shop (web)`: the terminals of the project `shop` in the VM `web`.
 - **A folder has its VM before it,** `/web/home/alice/projects/shop`. So a new terminal goes to the VM that its folder names.
 - **A VM that is shut down** takes its terminals off the list; they end with it. It is back by itself once it runs. The phone
   can't start a VM.
 - **Herdr Mobile has no notifications yet,** so you have to look.
-- **A VM may give its terminals any name,** also that of another VM's. So look at the space or the folder before you type a
+- **A VM may give its terminals any name,** also that of another VM's. So look at the folder, which begins with the VM, before you type a
   password.
 
 ## Start a terminal

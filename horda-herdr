@@ -798,15 +798,17 @@ class VM:
         space = copy.deepcopy(space)
         name, folder = space.get("name"), space.get("folder")
         folder = folder if isinstance(folder, str) else ""
-        start = f"{self.name}: "
+        end = f" ({self.name})"
         if outward:
             if not (isinstance(name, str) and name):
                 name = "~" if folder == self.home else os.path.basename(folder) or "/"
-            space["name"] = start + name
+            space["name"] = name + end
             # The phone can't start a terminal in any other, nor write a space without a terminal back.
             space["folder"] = self.out_folder(folder if folder.startswith("/") else self.home or "/")
         else:
-            space["name"] = name.removeprefix(start) if isinstance(name, str) else ""
+            name = name if isinstance(name, str) else ""
+            # Whoever renames it on the phone may have typed behind the VM's name.
+            space["name"] = name.removesuffix(end) if name.endswith(end) else name.replace(end, "", 1)
             space["folder"] = self.in_folder(folder) or folder
 
         for pane in panes_of(space):
