@@ -29,7 +29,7 @@ The phone shows the terminals that herdr-core keeps in the VMs. They are started
   hc run --bg --name agent claude
   ```
 
-- **In Horda,** [in the future](index.md#and-horda).
+- **In Horda,** from 0.2 on, once it [keeps its terminals with herdr-core](index.md#and-horda).
 
 ## See what it did
 

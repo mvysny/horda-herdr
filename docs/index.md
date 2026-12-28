@@ -39,9 +39,10 @@ phone
 [Horda](https://horda-ai.de/) is for the computer that you sit at: it opens the projects of the same VMs as tabs of
 one window, through the same Gateway. You need neither for the other.
 
-In the future they will share the terminals too: an agent that you started in a tab of Horda's will be on your phone, in the
-space of the same project. That waits for [herdr-core in Horda](https://github.com/mvysny/horda/pull/34). Today Horda keeps
-its terminals with tmux, and the phone doesn't show them.
+They can share the terminals too: an agent that you started in a tab of Horda's is on your phone, in the space of the same
+project, and a terminal that you started on the phone gets a tab in Horda. For that, Horda has to keep its terminals with
+[herdr-core](https://horda-ai.de/herdr/), which it can from 0.2 on, once you pick it in its preferences. Otherwise it keeps
+them with tmux, and the phone doesn't show them.
 
 ## What it protects, and what not
 
