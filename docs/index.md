@@ -36,7 +36,7 @@ phone
 
 ## And Horda?
 
-[Horda](https://mvysny.github.io/horda/) is for the computer that you sit at: it opens the projects of the same VMs as tabs of
+[Horda](https://horda-ai.de/) is for the computer that you sit at: it opens the projects of the same VMs as tabs of
 one window, through the same Gateway. You need neither for the other.
 
 In the future they will share the terminals too: an agent that you started in a tab of Horda's will be on your phone, in the
