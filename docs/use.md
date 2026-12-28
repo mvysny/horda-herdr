@@ -20,8 +20,8 @@ nav_order: 3
 The phone shows the terminals that herdr-core keeps in the VMs. They are started:
 
 - **On the phone,** in a space that is there, or in a new one: "New space" offers the folders that have a terminal, and
-  "Browse" is for all others. It starts with the VMs, and goes on with the folders of the one that you pick. "Browse" wasn't
-  tried on a real phone yet.
+  "Browse" is for all others. It starts with the VMs, and goes on with the folders of the one that you pick, from its `/` on. The
+  space goes away with its last terminal.
 - **In a VM,** with `hc run`, or Herdr's own app:
 
   ```

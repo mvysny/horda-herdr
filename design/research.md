@@ -20,7 +20,7 @@ herdr-core does with a terminal, and Horda with herdr-core, is in Horda's own `d
 - It takes a layout that somebody else wrote at once, on the `doc` event. **[verified 2026-12-27]**
 - "New space" offers the folders that terminals are in. A new terminal gets the folder of its space. A space goes with its last terminal. **[verified 2026-12-27]**
 - "Browse" in "New space" sends `machine.exec` with the `line` `printf %s "$HOME"`. If that is refused, it sends an `argv` for Windows, `powershell.exe -NoProfile -NonInteractive -Command …`, and if that is too, it shows `~` alone, which does nothing. **[verified 2026-12-28; the same line in herdr-app#1616]**
-- Told that the home is `/`, it goes on with the `argv` `ls -1p` and the `cwd` `/`. **[verified 2026-12-28]** That it asks the same of each folder that is tapped is **[unverified]**.
+- Told that the home is `/`, it goes on with the `argv` `ls -1p` and the `cwd` `/`. and then the same for each folder that is tapped, down to the one that the new space gets. **[verified 2026-12-28]**
 - It shows the empty spaces of a layout, and starts a terminal in one. Once a terminal is closed, the empty ones are gone, but not that of the terminal. **[verified 2026-12-28; that it writes the layout back without them is unverified]**
 - It labels a terminal that was looked at `herdr.seen=<turn>`. **[verified 2026-12-27; docs, herdr-app's `docs/labels.md`]**
 - It comes back by itself after a minute locked, and after a change from Wi-Fi to cellular. **[verified 2026-12-27, through Tailscale]**
