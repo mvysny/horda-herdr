@@ -43,7 +43,7 @@ it. A command that the app runs by itself, and that horda-herdr doesn't know, is
 
 ## Update it
 
-In a newer checkout, read what changed, then run the setup again. The phone's key stays.
+In a newer checkout, read what changed, then run the setup again. The phones' keys stay.
 
 ```
 diff /usr/local/bin/horda-herdr horda-herdr
@@ -52,18 +52,27 @@ sudo ./setup
 
 ## Another phone
 
-`sudo ./setup 'KEY'`, with its key. One phone has access at a time: the new one takes the place of the old.
+A tablet too: [add the machine there](setup.md#4-herdr-mobile-on-the-phone), and let its key in as well. The others keep
+their access, and all may be connected at once.
+
+```
+sudo ./setup 'ssh-ed25519 AAAA… tablet'
+```
+
+The last word of a key is only a name. Give each its own, so that you can tell them apart later. A phone that you no longer use
+keeps its access until you [take its key out](#if-the-phone-is-lost).
 
 ## If the phone is lost
 
-On the host, this shuts it out and ends its connection:
+On the host, delete the line with its key, then end its connection:
 
 ```
-sudo rm /etc/ssh/horda_herdr_authorized_keys
+sudoedit /etc/ssh/horda_herdr_authorized_keys
 sudo pkill -KILL -u horda-herdr
 ```
 
-What it started in the VMs goes on there.
+The second command ends the connections of all your phones; the others can connect again. If you can't tell which key it was,
+delete them all, and let in again those that you still have. What it started in the VMs goes on there.
 
 ## Remove it
 
@@ -73,5 +82,5 @@ In the checkout, once you have read it, as it runs as root too:
 sudo ./uninstall
 ```
 
-It takes away the phone's key, the user with its home, sshd's file, the program, and horda-herdr's key in the Gateway's list. The
+It takes away the phones' keys, the user with its home, sshd's file, the program, and horda-herdr's key in the Gateway's list. The
 Gateway, the VMs and their terminals stay.

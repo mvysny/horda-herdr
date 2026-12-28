@@ -55,7 +55,11 @@ out of the Gateway's list, which can only shut somebody out. It deletes a home a
 `setup` made.
 
 Why does `setup` do without the phone's key: Herdr Mobile shows it only once its first connection was refused (the owner,
-2026-12-27), and all else can be ready by then. Without a key it leaves the one that is there, so an update needs none.
+2026-12-27), and all else can be ready by then. Without a key it leaves those that are there, so an update needs none.
+
+Why does a key get added and never take another's place: it did until 2026-12-28, and when the owner let an iPad in, the
+iPhone was "offline" and nothing said why. The price: a phone that is no longer used keeps its access until somebody takes
+its key out by hand. The owner's call: a lost phone is encrypted, its key too, and can be erased from afar.
 
 ## D_list_of_methods — Why refuse all methods but a few, when whoever types into a terminal has a shell anyway?
 

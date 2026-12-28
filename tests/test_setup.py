@@ -5,6 +5,7 @@ import grp
 import os
 import pwd
 import subprocess
+import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -33,6 +34,11 @@ class Setup:
         self.bin = folder / "bin"
         self.bin.mkdir()
         self.program_is("systemctl", "exit 0")  # a container has none that works
+
+    def another_key(self) -> str:
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", f"{folder}/key"], check=True)
+            return Path(folder, "key.pub").read_text().split()[1]
 
     def program_is(self, name: str, script: str) -> None:
         (self.bin / name).write_text(f"#!/bin/sh\n{script}\n")
@@ -178,6 +184,27 @@ def test_without_a_key_all_is_ready_but_for_the_phone(setup: Setup) -> None:
     assert "No phone" not in setup.install()
     assert "No phone" not in setup.run().stdout
     assert KEYS.read_text().strip() == setup.key, "an update without the key keeps the phone's"
+
+
+def test_another_key_is_added_and_all_others_stay(setup: Setup) -> None:
+    """The owner's iPhone was offline once the iPad had been let in: its key had been replaced."""
+    setup.install()
+    tablet = f"ssh-ed25519 {setup.another_key()} tablet"
+    for _ in range(2):  # the second time it is there already
+        ran = setup.run(tablet)
+        assert ran.returncode == 0, ran.stderr
+        assert KEYS.read_text().splitlines() == [setup.key, tablet]
+    setup.run()
+    assert KEYS.read_text().splitlines() == [setup.key, tablet], "an update keeps all of them"
+
+
+def test_a_key_gets_a_line_of_its_own_whatever_an_editor_left(setup: Setup) -> None:
+    setup.install()
+    KEYS.write_text("")
+    assert "No phone can log in yet" in setup.run().stdout, "the last one was taken out"
+    KEYS.write_text("ssh-ed25519 AAAA other")  # without an end of line
+    setup.install()
+    assert KEYS.read_text().splitlines() == ["ssh-ed25519 AAAA other", setup.key]
 
 
 def test_two_keys_stop_it(setup: Setup) -> None:

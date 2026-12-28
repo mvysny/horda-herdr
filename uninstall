@@ -10,7 +10,7 @@ stop() { echo "uninstall: $*" >&2; exit 1; }
 [ $# -eq 0 ] || stop "usage: sudo ./uninstall"
 [ "$(id -u)" -eq 0 ] || stop "needs root: run it with sudo"
 
-# The phone's key: from here on it can't log in.
+# The phones' keys: from here on none can log in.
 rm -f /etc/ssh/horda_herdr_authorized_keys
 
 # The user, with its home, but only if that is the one that setup made.
