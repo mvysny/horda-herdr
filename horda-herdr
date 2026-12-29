@@ -78,8 +78,9 @@ MOST_KEPT = 4 << 20
 MOST_TERMINALS = 1000
 MOST_OVERDRAWN = 1 << 20
 """How much more a terminal may print than the phone gave credit for; a real core stays below it."""
-MOST_UNREAD = 8 << 20
-"""How much may wait for a VM that reads nothing."""
+MOST_UNREAD = 32 << 20
+"""How much may wait for a VM that reads nothing: more than two of the biggest photos, which come whole, 8 MiB
+each before base64."""
 MOST_LINE = 1 << 20
 """Before the frames begin, and in the Gateway's own words."""
 DEEPEST = 100
@@ -100,7 +101,7 @@ LOOK_SECONDS = 0.1
 OWN_SECONDS = 15
 """How long the phone has for putting a terminal that it started into a space."""
 
-FORWARDED = {f"terminal.{each}" for each in ("get", "kill", "rm", "label", "attach", "send", "keys")}
+FORWARDED = {f"terminal.{each}" for each in ("get", "kill", "rm", "label", "attach", "send", "keys", "put")}
 """What goes to the VM of its `terminal` as it is."""
 ANSWERED = {"hello", "events.subscribe", "server.status", "terminal.run", "doc.get", "doc.set"}
 
@@ -143,6 +144,7 @@ ANSWERS: dict[str, tuple[Json, tuple[str, ...]]] = {
     "terminal.get": (TERMINAL, REQUIRED),
     "terminal.run": (TERMINAL, REQUIRED),
     "terminal.attach": ({"channel": U32, "terminal": TERMINAL}, ("channel",)),
+    "terminal.put": ({"path": str, "bytes": U64}, ("path", "bytes")),
     "machine.exec": (ENDED, tuple(ENDED)),
 }
 """For the methods whose answer the phone reads: its shape, and what has to be there."""
@@ -420,7 +422,7 @@ class VM:
 
     def outward(self, value: Any) -> Any:
         """An answer or an event's data, for the phone. What programs and people wrote, such as
-        labels, stays as it is."""
+        labels, stays as it is, and so does the `path` of a photo, which a program in the VM is to read."""
         if isinstance(value, list):
             return [self.outward(each) for each in value]
         if not isinstance(value, dict):

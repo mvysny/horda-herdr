@@ -1,6 +1,7 @@
 """What a VM that means harm can do to the others, to the phone and to the host: nothing. The VM `web` has a real
 herdr-core, and `phone` one of `bad_core.py`."""
 
+import json
 import time
 from collections.abc import Callable
 
@@ -94,6 +95,34 @@ def test_a_vm_that_lists_no_folder_fails_alone(
     with pytest.raises(Refusal, match=why):
         phone.call("machine.exec", argv=["ls", "-1p"], cwd="/phone/home")
     web_goes_on(web, phone)
+
+
+@pytest.mark.parametrize(
+    ("how", "why"),
+    [("nothing", "connection to phone was lost"), ("no answer to terminal.put", "phone doesn't answer")],
+)
+def test_a_vm_that_says_not_where_a_photo_is_fails_alone(
+    web: VM, other: VM, connect: Connect, how: str, why: str
+) -> None:
+    other.core_goes_bad(how)
+    phone = connect()
+    with pytest.raises(Refusal, match=why):
+        phone.call("terminal.put", terminal=phone.named("bad"), name="a.png", data="aGkh")
+    web_goes_on(web, phone)
+
+
+def test_a_vm_that_reads_nothing_gets_no_photos_without_end(
+    web: VM, other: VM, host: Host, connect: Connect
+) -> None:
+    other.core_goes_bad("it reads nothing")
+    phone = connect()
+    put = {"terminal": phone.named("bad"), "name": "a.png", "data": "A" * (11 << 20)}
+    request = {"jsonrpc": "2.0", "id": 1000, "method": "terminal.put", "params": put}
+    for _ in range(4):
+        phone.frame(0, DATA, json.dumps(request).encode())
+    host.until_logged("phone: ValueError: 'it reads nothing any more'")
+    web_goes_on(web, phone)
+    assert phone.memory() < 250
 
 
 def test_a_layout_that_a_vm_never_takes_is_written_into_the_others(

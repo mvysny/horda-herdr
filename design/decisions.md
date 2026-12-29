@@ -69,6 +69,10 @@ short list is less to read. On it is what Herdr Mobile was seen to ask for and w
 (`R_herdr_mobile`), and `terminal.send` and `terminal.keys`, which type as attaching does. A phone that asks for more
 is in the log.
 
+`terminal.put`, for a photo, came on it that way (2026-12-29): it names a terminal, and so its VM, and the core there chooses
+the folder. Why not `terminal.put_begin` and the others that send a file in pieces: they are between cores
+(`R_protocol`), and name no terminal but in the first. Why not `file.write`: it names a path, and no VM.
+
 ## D_known_commands — Why know the commands of `machine.exec` one by one, rather than pass them on?
 
 The app lists folders with it (`R_herdr_mobile`), and it could run anything. A command says nowhere which VM is

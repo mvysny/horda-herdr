@@ -24,6 +24,7 @@ herdr-core does with a terminal, and Horda with herdr-core, is in Horda's own `d
 - It shows the empty spaces of a layout, and starts a terminal in one. Once a terminal is closed, the empty ones are gone, but not that of the terminal. **[verified 2026-12-28; that it writes the layout back without them is unverified]**
 - "New space" asks the user for the space's name. **[verified 2026-12-28]**
 - A space's icon is the first letter of its name, on a color of its own for each space. **[verified 2026-12-28]**
+- "Upload photo" needs `terminal.put`: without it, the app says that it is unsupported. **[verified 2026-12-29]** What it does with the path in the answer, such as typing it into the terminal, is **[unverified]**.
 - It labels a terminal that was looked at `herdr.seen=<turn>`. **[verified 2026-12-27; docs, herdr-app's `docs/labels.md`]**
 - Killed and started again, it connects by itself and shows the terminals as before. **[verified 2026-12-28]**
 - It comes back by itself after a minute locked, and after a change from Wi-Fi to cellular. **[verified 2026-12-27, through Tailscale]**
@@ -51,4 +52,5 @@ herdr-core does with a terminal, and Horda with herdr-core, is in Horda's own `d
 - Without lingering for its user, systemd ends the core with its terminals 10 seconds after that user's last login ended: one that the phone started was gone, `stopped_by_restart`, and with `loginctl enable-linger` it lived on. The core tries to turn it on itself, which Fedora refused over ssh, and `hc run` warns. **[verified 2026-12-27, 0.1.23, Fedora 45; docs, herdr-core's `docs/machines.md`]**
 - The schema has the type of each field of a terminal, and a released one never changes: fields are only added. **[docs, `released.openrpc.json` and `schema/README.md` at d8bfa75]**
 - A frame has at most 16 MiB, and a document 1 MiB. A viewer that is more than 4 MiB behind gets the screen anew, not the backlog. **[docs, same]**
+- `terminal.put` has a whole file in one request, as base64, at most 8 MiB before that. The core writes it to `files/<id>/<name>` in its state folder, by a name that it makes harmless and that isn't taken, answers with the `path`, and types nothing; the folder goes with the terminal. A terminal that ended is refused, `finished`. `put_begin`, `put_chunk`, `put_finish` and `put_abort` do the same in pieces, "between cores". **[src, `put.rs` and `api/put.rs` at v0.1.23; docs, `hc schema`]**
 - `doc.set` with a version that isn't the current one is a `conflict`; the client reads again and retries. **[docs; verified 2026-12-27]**

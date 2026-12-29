@@ -19,6 +19,11 @@ Works, on the owner's iPhone, 2026-12-28: from the VMs to any folder, a terminal
 space goes with its last terminal. The way through a VM's `/` is long, which is fine with the owner for now; a tap on a
 VM could lead to its home instead.
 
+## A photo
+
+`terminal.put` is answered since 2026-12-29, tried with a stand-in for the phone alone. Does "Upload photo" work, and does the app type the
+path into the terminal? Also a big one, 6 MB or more, and while something is typed.
+
 ## The week from 2026-12-28
 
 The owner uses it as usual until about 2027-01-04, and watches the three below that are still open: a night's sleep, two that

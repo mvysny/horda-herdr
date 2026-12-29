@@ -129,6 +129,8 @@ def main() -> None:
             del answer["result"]
             answer["error"] = {"code": 1, "message": "no", "data": {"kind": "hunter2 " * 99}}
         frame(0, 0, json.dumps(answer).encode())
+        if method == "doc.get" and HOW == "it reads nothing":
+            threading.Event().wait()
         if method == "terminal.attach" and HOW == "output past the credit":
             threading.Thread(
                 target=without_end, args=[lambda _: frame(5, 0, b"y" * MEGABYTE)], daemon=True

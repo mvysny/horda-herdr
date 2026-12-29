@@ -6,6 +6,7 @@ import struct
 import subprocess
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -150,6 +151,47 @@ def test_detaching_leaves_the_terminal(web: VM, connect: Connect) -> None:
     phone.until(lambda: channel in phone.closed)
     assert phone.terminals[shell]["state"] == "live"
     assert phone.attach(shell) != channel
+
+
+# --- a photo for a terminal -----------------------------------------------------------------------
+
+
+def photo(size: int) -> str:
+    return base64.b64encode(bytes(range(256)) * (size // 256) + bytes(size % 256)).decode()
+
+
+def test_a_photo_lands_in_the_vm_of_its_terminal(web: VM, other: VM, connect: Connect) -> None:
+    assert web.run("shop", "build") == other.run("shop", "agent")
+    phone = connect()
+    assert "terminal.put" in phone.hello["methods"]
+    agent = phone.named("agent")
+    put = phone.call("terminal.put", terminal=agent, name="IMG 1.jpg", data=photo(1000))
+    path = Path(put["path"])
+    assert path.is_relative_to(other.home), "as the program in the VM has to read it, without the VM's name"
+    assert path.read_bytes() == base64.b64decode(photo(1000)) and put["bytes"] == 1000
+    assert path.suffix == ".jpg"
+    assert not list(web.home.rglob("*.jpg"))
+    phone.call("terminal.kill", terminal=agent)
+    phone.call("terminal.rm", terminal=agent)
+    phone.until(lambda: not path.exists())
+
+
+def test_the_biggest_photo_cuts_no_terminal_off(web: VM, host: Host, connect: Connect) -> None:
+    web.run("shop", "shell", command="exec sh")
+    phone = connect()
+    shell = phone.named("shell")
+    channel = phone.attach(shell)
+    most = 8 << 20
+    put = phone.call("terminal.put", terminal=shell, name="big.png", data=photo(most))
+    assert Path(put["path"]).stat().st_size == put["bytes"] == most
+    assert (
+        refusal(phone, "terminal.put", terminal=shell, name="big.png", data=photo(most + 1))
+        == "invalid_params"
+    )
+    phone.frame(channel, DATA, b"echo sum-$((40 + 2))\r")
+    phone.until(lambda: b"sum-42" in phone.output.get(channel, b""))
+    assert channel not in phone.closed
+    assert "lost" not in host.log.read_text()
 
 
 # --- a new terminal -------------------------------------------------------------------------------
@@ -494,8 +536,10 @@ def test_the_log_has_names_and_no_values(web: VM, host: Host, connect: Connect) 
     shell = phone.named("shell")
     phone.call("terminal.label", terminal=shell, labels={"note": "hunter2"})
     phone.frame(phone.attach(shell), DATA, b"hunter2")
+    phone.call("terminal.put", terminal=shell, name="hunter2.png", data=photo(10))
     folder = f"/web{web.home}/shop"
     phone.call("terminal.run", cwd=folder, env={"SECRET": "hunter2"}, name="hunter2")
     log = host.log.read_text()
+    assert "asks terminal.put data name terminal" in log
     assert "asks terminal.label labels terminal" in log and "asks terminal.run cwd env name" in log
     assert "hunter2" not in log
