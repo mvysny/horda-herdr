@@ -24,7 +24,7 @@ herdr-core does with a terminal, and Horda with herdr-core, is in Horda's own `d
 - It shows the empty spaces of a layout, and starts a terminal in one. Once a terminal is closed, the empty ones are gone, but not that of the terminal. **[verified 2026-12-28; that it writes the layout back without them is unverified]**
 - "New space" asks the user for the space's name. **[verified 2026-12-28]**
 - A space's icon is the first letter of its name, on a color of its own for each space. **[verified 2026-12-28]**
-- "Upload photo" needs `terminal.put`: without it, the app says that it is unsupported. **[verified 2026-12-29]** What it does with the path in the answer, such as typing it into the terminal, is **[unverified]**.
+- "Upload photo" needs `terminal.put`: without it, the app says that it is unsupported. With it, it names the photo `photo-081940.jpg` and appends the path from the answer to the message, as text; an agent in the VM could read it and say what is on it. **[verified 2026-12-29]**
 - It labels a terminal that was looked at `herdr.seen=<turn>`. **[verified 2026-12-27; docs, herdr-app's `docs/labels.md`]**
 - Killed and started again, it connects by itself and shows the terminals as before. **[verified 2026-12-28]**
 - It comes back by itself after a minute locked, and after a change from Wi-Fi to cellular. **[verified 2026-12-27, through Tailscale]**

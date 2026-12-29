@@ -33,9 +33,9 @@ The phone shows the terminals that herdr-core keeps in the VMs. They are started
 
 ## Send a photo
 
-Herdr Mobile can upload a photo to a terminal, 8 MB at most, for an agent to look at. It goes into the VM of that terminal, to
-`~/.local/state/herdr-core/default/files`, and is deleted there once the terminal is taken off the list. Nothing of it stays on the
-host.
+Herdr Mobile can upload a photo to a terminal, 8 MB at most, for an agent to look at: the app adds the photo's path to your message.
+It goes into the VM of that terminal, to `~/.local/state/herdr-core/default/files`, and is deleted there once the terminal is
+taken off the list. Nothing of it stays on the host.
 
 ## See what it did
 

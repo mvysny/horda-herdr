@@ -21,8 +21,7 @@ VM could lead to its home instead.
 
 ## A photo
 
-`terminal.put` is answered since 2026-12-29, tried with a stand-in for the phone alone. Does "Upload photo" work, and does the app type the
-path into the terminal? Also a big one, 6 MB or more, and while something is typed.
+Works, on the owner's phone, 2026-12-29. Not tried there: a big one, 6 MB or more, and typing while one is uploaded.
 
 ## The week from 2026-12-28
 
