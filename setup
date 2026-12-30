@@ -92,4 +92,5 @@ echo
 [ -s "$keys" ] || echo "No phone can log in yet: once you have its key, sudo ./setup 'THE PHONE KEY'"
 echo "In Herdr Mobile, add a machine: this host's address and the user horda-herdr."
 echo "The fingerprint that it shows has to be one of these:"
-for each in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f "$each"; done
+# One that ssh-keygen can't read, as an experimental one of an older OpenSSH's, doesn't keep back the others.
+for each in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -l -f "$each" || true; done

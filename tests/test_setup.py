@@ -207,6 +207,20 @@ def test_a_key_gets_a_line_of_its_own_whatever_an_editor_left(setup: Setup) -> N
     assert KEYS.read_text().splitlines() == ["ssh-ed25519 AAAA other", setup.key]
 
 
+def test_a_host_key_that_ssh_keygen_does_not_know_hides_no_other(setup: Setup) -> None:
+    """OpenSSH 10.4 made such keys as an experiment, and 10.6, which has another name for them, can't read them."""
+    old = Path("/etc/ssh/ssh_host_experimental_key.pub")  # in the order of the names, before the one of RSA
+    old.write_text(
+        "ssh-mldsa44-ed25519@openssh.com AAAAH3NzaC1tbGRzYTQ0LWVkMjU1MTlAb3BlbnNzaC5jb20= root@tower\n"
+    )
+    try:
+        ran = setup.run(setup.key)
+    finally:
+        old.unlink()
+    assert ran.returncode == 0 and "(RSA)" in ran.stdout, ran.stderr
+    assert old.name in ran.stderr, "it says which one it is"
+
+
 def test_two_keys_stop_it(setup: Setup) -> None:
     setup.stops("usage", *[setup.key] * 2)
     assert nothing_is_there()
