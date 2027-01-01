@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """Stands in for ssh to the Gateway of a test host, whose folder is the first argument (`host.py`): the
-request is the last one, and a VM is a folder. It answers `report` and `run`, in the Gateway's words. The
+request is the last one, and a VM is a folder. It answers `report`, `start` and `run`, in the Gateway's words. The
 one with `-M` logs in, and the others go through its connection or fail, as with the real one."""
 
 import atexit
@@ -53,6 +53,17 @@ if verb == "report":
             json.dumps({"version": 1, "vms": states, "problem": "", **told().get("report", {})}), flush=True
         )
         time.sleep(0.1)
+if verb == "start":
+    with open(host / "starts", "a") as file:
+        file.write("x")
+    time.sleep(0.5)
+    if "cant_start" in told():
+        print(json.dumps({"error": "LIBVIRT_ERROR", "message": told()["cant_start"]}))
+        sys.exit(1)
+    (vms[rest] / "new-state").write_text("running")
+    (vms[rest] / "new-state").rename(vms[rest] / "state")
+    print('{"ok": true}')
+    sys.exit()
 assert verb == "run", request
 uuid, _, command = rest.partition(" ")
 vm = vms[uuid]

@@ -18,6 +18,7 @@ SECONDS = {
     "LAYOUT_SECONDS": 0.3,
     "OWN_SECONDS": 2,
     "ANSWER_SECONDS": 3,
+    "BOOT_SECONDS": 12,
     "WRITE_SECONDS": 2,
 }
 """Shorter than the real ones, as every test waits for them."""
@@ -98,10 +99,14 @@ class VM:
 
     def core_is(self, script: str) -> None:
         """Puts this sh script in the place of its herdr-core; none, if it is empty."""
-        self.program.unlink()
+        self.program.unlink(missing_ok=True)
         if script:
             self.program.write_text(f"#!/bin/sh\n{script}\n")
             self.program.chmod(0o755)
+
+    def core_is_back(self) -> None:
+        self.program.unlink(missing_ok=True)
+        self.program.symlink_to(herdr_core())
 
     def core_goes_bad(self, how: str) -> None:
         """Puts one in the place of its herdr-core that misbehaves in this way of `bad_core.py`."""
@@ -152,8 +157,8 @@ class Host:
         return program
 
     def gateway_is(self, **words: Any) -> None:
-        """What the stand-in for ssh does from now on: `refuses` the key, `fails` to log in with these words, or
-        puts `report` into each report."""
+        """What the stand-in for ssh does from now on: `refuses` the key, `fails` to log in with these words,
+        puts `report` into each report, or says that it `cant_start` a VM, in these words."""
         (self.folder / "new-gateway").write_text(json.dumps(words))
         (self.folder / "new-gateway").rename(self.folder / "gateway")
 
@@ -161,6 +166,11 @@ class Host:
         """How often the program logged in to the Gateway, or tried to."""
         logins = self.folder / "logins"
         return len(logins.read_text()) if logins.exists() else 0
+
+    def starts(self) -> int:
+        """How often the program asked the Gateway to start a VM."""
+        starts = self.folder / "starts"
+        return len(starts.read_text()) if starts.exists() else 0
 
     def until_logged(self, what: str, seconds: float = 15) -> None:
         """`what` is a regular expression."""

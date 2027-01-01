@@ -46,8 +46,8 @@ them with tmux, and the phone doesn't show them.
 
 ## What it protects, and what not
 
-- **The host stays out of the phone's reach.** The phone gets the terminals of the VMs and nothing else: no shell on the host,
-  none of its files.
+- **The host stays out of the phone's reach.** The phone gets the terminals of the VMs, and can turn on a VM that is off. Nothing
+  else: no shell on the host, none of its files.
 - **Whoever has the phone's key has a shell in every VM there.** To type into terminals is what the phone is for. So lock the
   phone, and know [how to shut it out](use.md#if-the-phone-is-lost).
 - **No VM reaches another through it.** What a VM says is checked, and one that is broken or means harm loses its own

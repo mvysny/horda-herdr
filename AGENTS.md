@@ -9,7 +9,7 @@ phone it is one herdr-core; behind it are the herdr-cores of the VMs, which it r
 
 ## Promises
 
-- **The host stays out of the phone's reach.** It gets the terminals of the VMs and nothing else.
+- **The host stays out of the phone's reach.** It gets the terminals of the VMs, can turn on one that is off, and nothing else. See `D_turn_on`.
 - **No VM reaches another through it.**
 - **Nothing is kept on the host but its keys,** and it runs only while a phone is connected.
 - **Optional.** Horda and the Gateway work the same without it.

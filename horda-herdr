@@ -11,7 +11,8 @@ are one core:
 - The layout, herdr-app's document `herdr-app`, is put together from the VMs' own, with a space for
   each of Horda's groups of tabs whose terminals are in none; what the phone writes goes back into the
   VMs' own.
-- When the phone browses folders, the VMs are the folders in `/`; what is in theirs, each VM says.
+- When the phone browses folders, the VMs are the folders in `/`; what is in theirs, each VM says. One that
+  is off is there too, as `web (off)`, and opening it turns it on: see `Phone._wake`.
 
 It ends with the connection, and keeps nothing on the host. What a VM says is a stranger's word: it is
 read as JSON alone, by `parse`, has to be of the kind that herdr-core's schema says, `TERMINAL`, and an
@@ -89,6 +90,8 @@ MOST_MEMORY = 1 << 30
 
 CONNECT_SECONDS = 30
 """How long a VM has until it said hello."""
+BOOT_SECONDS = 120
+"""How long a VM that was turned on may take until its herdr-core answers."""
 ANSWER_SECONDS = 30
 WRITE_SECONDS = 5
 """How long it has to take its part of the layout, which the phone and the other VMs wait for."""
@@ -109,6 +112,9 @@ ASKS_HOME = 'printf %s "$HOME"'
 """The app's first command when it browses. The home here is `/`, as the VMs are in there."""
 LISTS_FOLDER = ["ls", "-1p"]
 """Its next one, with the folder as `cwd`: a line for each entry, a `/` after a folder's."""
+OFF = " (off)"
+"""Behind the name of a VM that is off, where the phone browses. The app makes the paths below it from that,
+and keeps them once the VM is on."""
 LIST_SECONDS = 10
 MOST_LOGGED = 2000
 """Of a command that isn't known, in characters."""
@@ -364,16 +370,40 @@ async def ask_gateway(
     )
 
 
+@contextlib.asynccontextmanager
+async def granted(request: str) -> AsyncIterator[Process]:
+    """A request that the Gateway said OK to; ValueError, with its words, if it didn't. It ends with the block."""
+    child = await ask_gateway(request, stdin=subprocess.PIPE)
+    assert child.stdout
+    try:
+        gateway = parse(await child.stdout.readline() or b'{"message": "no answer"}')
+        if gateway.get("ok") is not True:
+            raise ValueError(str(gateway.get("message")))
+        yield child
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            child.terminate()
+
+
 # --- a VM -----------------------------------------------------------------------------------------
+
+
+def folder_in(name: str, folder: str) -> str | None:
+    """What a folder of the phone's is called in the VM of this name; None if it isn't one of that VM's."""
+    for start in (f"/{name}", f"/{name}{OFF}"):
+        if folder == start or folder.startswith(start + "/"):
+            return folder[len(start) :] or "/"
+    return None
 
 
 class VM:
     """The herdr-core of one VM, as long as the host's reports say that the VM runs."""
 
-    def __init__(self, uuid: str, name: str, phone: "Phone") -> None:
+    def __init__(self, uuid: str, name: str, phone: "Phone", boots: bool) -> None:
         self.uuid = uuid
         self.name = name
         self.phone = phone
+        self._boots_until = time.monotonic() + BOOT_SECONDS if boots else 0.0
         number = int(uuid.replace("-", ""), 16)
         self.tag = "".join(_SYMBOLS[number // 30**place % 30] for place in range(_TAG))
         """Ends each id of this VM's terminals: the same in each connection, so that the phone knows
@@ -405,6 +435,10 @@ class VM:
         self.credit: dict[int, int] = {}
         """How much the phone still takes, for each of the same."""
 
+    def boots(self) -> bool:
+        """It came up just now, and its herdr-core may still be on its way."""
+        return not self.ready and time.monotonic() < self._boots_until
+
     # Between this core's words and the phone's.
 
     def out_id(self, own: Any) -> Any:
@@ -415,10 +449,7 @@ class VM:
 
     def in_folder(self, folder: str) -> str | None:
         """None if it isn't one of this VM's."""
-        start = f"/{self.name}"
-        if folder != start and not folder.startswith(start + "/"):
-            return None
-        return folder[len(start) :] or "/"
+        return folder_in(self.name, folder)
 
     def outward(self, value: Any) -> Any:
         """An answer or an event's data, for the phone. What programs and people wrote, such as
@@ -458,25 +489,12 @@ class VM:
             finally:
                 self._gone()
             log(f"{self.name}: {why}")
-            delay = 2.0 if time.monotonic() - began > 60 else min(delay * 2, 60)
+            soon = self.boots() or time.monotonic() - began > 60
+            delay = 2.0 if soon else min(delay * 2, 60)
             await asyncio.sleep(delay)
 
-    @contextlib.asynccontextmanager
-    async def _started(self, command: str) -> AsyncIterator[Process]:
-        """A program in the VM, once the Gateway has let us in. It ends with the block."""
-        child = await ask_gateway(f"run {self.uuid} {command}", stdin=subprocess.PIPE)
-        assert child.stdout
-        try:
-            gateway = parse(await child.stdout.readline() or b'{"message": "no answer"}')
-            if gateway.get("ok") is not True:
-                raise ValueError(str(gateway.get("message")))
-            yield child
-        finally:
-            with contextlib.suppress(ProcessLookupError):
-                child.terminate()
-
     async def _session(self) -> None:
-        async with self._started(CONNECT) as child:
+        async with granted(f"run {self.uuid} {CONNECT}") as child:
             assert child.stdin and child.stdout
             async with asyncio.timeout(CONNECT_SECONDS):
                 home = (await child.stdout.readline()).decode(errors="replace").strip()
@@ -847,6 +865,10 @@ class Phone:
         self._writer = writer
         self.vms: dict[str, VM] = {}
         self._following: dict[str, asyncio.Task[None]] = {}
+        self._off: dict[str, str] = {}
+        """The names of the VMs that are off."""
+        self._turned_on: set[str] = set()
+        """Those that the Gateway is being asked to start."""
         self._tasks: set[asyncio.Task[None]] = set()
         self._settled = asyncio.Event()
         self._reported = False
@@ -971,6 +993,7 @@ class Phone:
     def _take_report(self, report: Json) -> None:
         listed = {str(UUID(each["uuid"])): each for each in report["vms"]}
         running = {uuid: str(each["name"]) for uuid, each in listed.items() if each["state"] == "running"}
+        self._off = {uuid: str(each["name"]) for uuid, each in listed.items() if each["state"] == "off"}
         problem = str(report.get("problem") or "")
         if problem != self._problem:
             self._problem = problem
@@ -983,7 +1006,7 @@ class Phone:
             del self.vms[uuid]
         for uuid, name in running.items():
             if uuid not in self.vms:
-                vm = VM(uuid, name, self)
+                vm = VM(uuid, name, self, boots=self._reported)
                 if any(each.tag == vm.tag for each in self.vms.values()):
                     log(f"{name}: left out, as its ids would be another VM's")
                     continue
@@ -1256,10 +1279,16 @@ class Phone:
             raise Refused("unknown_method", "horda-herdr doesn't know this command", code=-32601)
 
     def _list_folder(self, folder: Any, number: Any) -> None:
-        """The VMs are what is in `/`. What is in a folder of a VM's, that VM says."""
+        """The VMs are what is in `/`. What is in a folder of a VM's, that VM says, and is turned on for it."""
+        asleep = self._off | {uuid: vm.name for uuid, vm in self.vms.items() if vm.boots()}
         if folder == "/":
-            self._reply(number, printed("".join(f"{vm.name}/\n" for vm in self._ready())))
+            names = [vm.name for vm in self._ready()] + [name + OFF for name in asleep.values()]
+            self._reply(number, printed("".join(f"{name}/\n" for name in sorted(names))))
             return
+        for uuid, name in asleep.items():
+            if isinstance(folder, str) and folder_in(name, folder):
+                self._start(self._wake(uuid, name, folder, number))
+                return
         vm, own = self._vm_of_folder(folder)
 
         def answered(answer: Json) -> None:
@@ -1269,6 +1298,32 @@ class Phone:
                 self._refuse(number, Refused.by_core(answer).error)
 
         vm.call("machine.exec", {"argv": LISTS_FOLDER, "cwd": own, "timeout": LIST_SECONDS}, answered)
+
+    async def _wake(self, uuid: str, name: str, folder: str, number: Any) -> None:
+        """Turns a VM on, as the phone opened a folder of it, and lists that once the VM's herdr-core answers.
+        Should the app not wait for that, the VM comes up all the same, and the next tap finds it on."""
+        try:
+            async with asyncio.timeout(BOOT_SECONDS):
+                # Once, however often it is tapped: sshd limits the requests at once.
+                if uuid in self._off and uuid not in self._turned_on:
+                    log(f"{name}: the phone turns it on")
+                    self._turned_on.add(uuid)
+                    try:
+                        async with granted(f"start {uuid}"):
+                            pass
+                    finally:
+                        self._turned_on.discard(uuid)
+                while not ((vm := self.vms.get(uuid)) and vm.ready):
+                    await asyncio.sleep(LOOK_SECONDS)
+            self._list_folder(folder, number)
+        except Refused as e:
+            self._refuse(number, e.error)
+        except TimeoutError:
+            log(f"{name}: has no herdr-core that answers, {BOOT_SECONDS} seconds after the phone opened it")
+            self._refuse(number, Refused("unavailable", f"no herdr-core answers in {name} yet").error)
+        except (OSError, ValueError) as e:
+            log(f"{name}: can't be turned on: {str(e)[:200]!r}")
+            self._refuse(number, Refused("unavailable", f"{name} can't be turned on: {str(e)[:200]}").error)
 
     def _run(self, params: Json, number: Any) -> None:
         vm, own = self._vm_of_folder(params.get("cwd"))

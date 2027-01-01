@@ -23,6 +23,11 @@ VM could lead to its home instead.
 
 Works, on the owner's phone, 2026-12-29. Not tried there: a big one, 6 MB or more, and typing while one is uploaded.
 
+## Turning a VM on
+
+Not tried there yet (2027-01-01). Open one that is `(off)` in "Browse": how long does the app wait for its folders, and what does it show
+meanwhile, and after it gave up? Does a second tap work then, also if the phone was locked while the VM booted?
+
 ## The week from 2026-12-28
 
 The owner uses it as usual until about 2027-01-04, and watches the three below that are still open: a night's sleep, two that

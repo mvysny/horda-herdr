@@ -9,8 +9,8 @@ nav_order: 3
 
 - **Each space has its VM's name after it,** `shop (web)`: the terminals of the project `shop` in the VM `web`.
 - **A folder has its VM before it,** `/web/home/alice/projects/shop`. So a new terminal goes to the VM that its folder names.
-- **A VM that is shut down** takes its terminals off the list; they end with it. It is back by itself once it runs. The phone
-  can't start a VM.
+- **A VM that is shut down** takes its terminals off the list; they end with it. It is back by itself once it runs.
+  [The phone can turn it on](#turn-a-vm-on).
 - **Herdr Mobile has no notifications yet,** so you have to look.
 - **A VM may give its terminals any name,** also that of another VM's. So look at the folder, which begins with the VM, before you type a
   password.
@@ -30,6 +30,15 @@ The phone shows the terminals that herdr-core keeps in the VMs. They are started
   ```
 
 - **In Horda,** from 0.2 on, once it [keeps its terminals with herdr-core](index.md#and-horda).
+
+## Turn a VM on
+
+In "New space", "Browse" has the VMs that are off too, as `web (off)`. Open one, and it is turned on; its folders are there once
+it has booted, which may take a minute. If the app doesn't wait that long, the VM boots all the same: open it again a little later. Only
+opening it turns it on, not the list. One that is still `(off)` after that may be booting; after two minutes, the
+[log](#see-what-it-did) says what is wrong.
+
+The phone can't turn a VM off, but a terminal in it can, with `sudo poweroff`, if its user may do that.
 
 ## Send a photo
 

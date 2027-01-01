@@ -88,6 +88,20 @@ changes its words again and again. Then "Browse" goes, or herdr-core gets a meth
 herdr-app#1616 asks for.
 The price: a new version of the app may ask in other words, and then browsing is gone until they are added.
 
+## D_turn_on — Why does a VM that is off start as soon as the phone opens it in "Browse"?
+
+The app has no way to start a machine, so it has to be something that it does already. Who opens a VM's folder wants what is in
+there, and for that the VM has to run (the owner's call, 2027-01-01). Listing the VMs starts none, and the app lists a folder only once
+it is tapped (`R_herdr_mobile`). Why not only once a new terminal is started there: its folder has to be picked first, and of a VM that is off
+none is known. Why not a made-up terminal for each VM that is off, "press Enter to start": a terminal would have to be imitated here,
+and each such VM would be a space, the clutter that `D_layout` got rid of.
+
+Why ` (off)` behind the name: else nobody would know that a tap turns something on. The app makes the folders below it from that name, so they
+mean the same VM once it is on, and never get into a VM's own layout.
+
+The price: a stray tap boots a VM, and whoever has the phone's key can start them all, which takes the host's memory. They have a shell in
+each that runs anyway. Why not turn one off as well: a terminal in it does that.
+
 ## D_strict_with_vms — Why does one wrong word of a VM's end its connection, rather than be left out or passed on?
 
 All VMs share one program, one stream to the phone and one layout, so what one says may break it for all: a time that

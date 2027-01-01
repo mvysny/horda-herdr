@@ -4,6 +4,7 @@ import base64
 import json
 import struct
 import subprocess
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -478,7 +479,7 @@ def test_the_phone_browses_from_the_vms_to_their_folders(web: VM, other: VM, con
     started = phone.call("terminal.run", cwd=f"/web{web.home}/my work/Žltý kôň", argv=["sleep", "1000"])
     assert started["cwd"] == f"/web{web.home}/my work/Žltý kôň"
     other.shut_down()
-    phone.until(lambda: listed(phone, "/") == ["web/"])
+    phone.until(lambda: listed(phone, "/") == ["phone (off)/", "web/"])
 
 
 def test_a_folder_that_isnt_there_cant_be_browsed(web: VM, connect: Connect) -> None:
@@ -488,6 +489,76 @@ def test_a_folder_that_isnt_there_cant_be_browsed(web: VM, connect: Connect) -> 
     for nowhere in ("/etc", "/webs", "web", "", None, 5, ["/web"]):
         assert refusal(phone, "machine.exec", **ls, cwd=nowhere) == "invalid_params"
     assert refusal(phone, "machine.exec", **ls) == "unknown_method"
+
+
+def test_a_vm_that_is_off_is_turned_on_once_it_is_opened(
+    web: VM, other: VM, host: Host, connect: Connect
+) -> None:
+    (other.home / "shop").mkdir()
+    other.shut_down()
+    phone = connect()
+    assert listed(phone, "/") == ["phone (off)/", "web/"]
+    assert "etc/" in listed(phone, "/web")
+    assert host.starts() == 0
+    assert "etc/" in listed(phone, "/phone (off)")
+    assert host.starts() == 1
+    assert listed(phone, "/") == ["phone/", "web/"]
+    # The app goes on below the name that it was told.
+    shop = f"/phone (off){other.home}/shop"
+    assert "shop/" in listed(phone, f"/phone (off){other.home}") and listed(phone, shop) == []
+    started = phone.call("terminal.run", cwd=shop, argv=["sleep", "1000"], name="agent")
+    assert started["cwd"] == f"/phone{other.home}/shop"
+    phone.write([space(shop, "mine", started["address"])], phone.layout()[1])
+    phone.until_spaces({"mine (phone)": ["tab 1"]})
+    assert [each["folder"] for each in phone.layout()[0]] == [f"/phone{other.home}/shop"]
+    assert [each["folder"] for each in layout_of(other)["spaces"]] == [f"{other.home}/shop"]
+    assert host.starts() == 1
+
+
+def test_a_vm_that_boots_is_waited_for_and_started_once(
+    web: VM, other: VM, host: Host, connect: Connect
+) -> None:
+    other.shut_down()
+    other.core_is("exit 1")
+    web.run("shop", "build")
+    phone = connect()
+    first: list[list[str]] = []
+    taps = [threading.Thread(target=lambda: first.append(listed(phone, "/phone (off)"))) for _ in range(2)]
+    for each in taps:
+        each.start()
+        time.sleep(0.1)  # the second while the Gateway still starts it
+    booted = threading.Timer(5, other.core_is_back)
+    booted.start()
+    assert phone.spaces() == {"shop (web)": ["build"]}
+    host.until_logged("phone: .*no herdr-core|phone: the connection ended")
+    assert listed(phone, "/") == ["phone (off)/", "web/"]
+    assert "etc/" in listed(phone, "/phone (off)")
+    for each in taps:
+        each.join()
+    assert ["etc/" in each for each in first] == [True, True] and host.starts() == 1
+
+
+def test_a_vm_that_cant_be_started_says_why(web: VM, other: VM, host: Host, connect: Connect) -> None:
+    other.shut_down()
+    host.gateway_is(cant_start="cannot allocate memory")
+    phone = connect()
+    with pytest.raises(Refusal, match="phone can't be turned on: cannot allocate memory") as refused:
+        listed(phone, "/phone (off)")
+    assert refused.value.kind == "unavailable"
+    assert listed(phone, "/") == ["phone (off)/", "web/"] and "etc/" in listed(phone, "/web")
+    host.gateway_is()
+    assert "etc/" in listed(phone, "/phone (off)")
+
+
+def test_a_vm_that_was_turned_on_and_has_no_core_isnt_waited_for_without_end(
+    web: VM, other: VM, connect: Connect
+) -> None:
+    other.shut_down()
+    other.core_is("")
+    phone = connect()
+    with pytest.raises(Refusal, match="no herdr-core answers in phone yet"):
+        listed(phone, "/phone (off)")
+    phone.until(lambda: listed(phone, "/") == ["web/"])
 
 
 def test_a_command_that_isnt_known_is_logged_and_not_run(web: VM, host: Host, connect: Connect) -> None:
