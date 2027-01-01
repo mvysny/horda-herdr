@@ -96,14 +96,19 @@ it is tapped (`R_herdr_mobile`). Why not only once a new terminal is started the
 none is known. Why not a made-up terminal for each VM that is off, "press Enter to start": a terminal would have to be imitated here,
 and each such VM would be a space, the clutter that `D_layout` got rid of.
 
-Why ` (off)` behind the name: else nobody would know that a tap turns something on. The app makes the folders below it from that name, so they
-mean the same VM once it is on, and never get into a VM's own layout. One that boots keeps it until it is reached, which is as long as the
+Why does nothing in the list say which VMs are off: the app makes the path from the name, so whatever is put there stays in the path. It was
+` (off)` for a day, and the owner, in `/web (off)` while the VM booted, couldn't tell whether that folder would go on working (the owner's
+call, 2027-01-01). `/web` is right before, during and after. One that boots stays listed until it is reached, which is as long as the
 Gateway says `VM_UNREACHABLE`: a phone that was locked meanwhile, and so is connected anew, has to find it again.
+
+Why does the phone see no sign that the VM boots: the answer is held until the VM's herdr-core is there, and the app shows the folder before
+meanwhile, which is the app's bug (`R_herdr_mobile`), accepted as it is. Why not answer at once with an entry "starting": the app
+doesn't ask again by itself, so the VM's folders would no longer appear on their own.
 
 Why does the phone not hear why a VM can't be turned on: those are libvirt's words, with files of the host's in them. The log has them.
 
-The price: a stray tap boots a VM, and whoever has the phone's key can start them all, which takes the host's memory. They have a shell in
-each that runs anyway. And a VM that runs but can't be reached is shown as `(off)` too, for up to two minutes.
+The price: a stray tap boots a VM, without a word that it would, and whoever has the phone's key can start them all, which takes the host's memory. They have a shell in
+each that runs anyway. And a VM that runs but can't be reached is listed too, for up to two minutes.
 Why not turn one off as well: a terminal in it does that.
 
 ## D_strict_with_vms — Why does one wrong word of a VM's end its connection, rather than be left out or passed on?

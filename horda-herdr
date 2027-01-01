@@ -12,7 +12,7 @@ are one core:
   each of Horda's groups of tabs whose terminals are in none; what the phone writes goes back into the
   VMs' own.
 - When the phone browses folders, the VMs are the folders in `/`; what is in theirs, each VM says. One that
-  is off is there too, as `web (off)`, and opening it turns it on: see `Phone._wake`.
+  is off is there too, like the others, and opening it turns it on: see `Phone._wake`.
 
 It ends with the connection, and keeps nothing on the host. What a VM says is a stranger's word: it is
 read as JSON alone, by `parse`, has to be of the kind that herdr-core's schema says, `TERMINAL`, and an
@@ -112,9 +112,6 @@ ASKS_HOME = 'printf %s "$HOME"'
 """The app's first command when it browses. The home here is `/`, as the VMs are in there."""
 LISTS_FOLDER = ["ls", "-1p"]
 """Its next one, with the folder as `cwd`: a line for each entry, a `/` after a folder's."""
-OFF = " (off)"
-"""Behind the name of a VM that is off, where the phone browses. The app makes the paths below it from that,
-and keeps them once the VM is on."""
 LIST_SECONDS = 10
 MOST_LOGGED = 2000
 """Of a command that isn't known, in characters."""
@@ -398,9 +395,9 @@ async def granted(request: str) -> AsyncIterator[Process]:
 
 def folder_in(name: str, folder: str) -> str | None:
     """What a folder of the phone's is called in the VM of this name; None if it isn't one of that VM's."""
-    for start in (f"/{name}", f"/{name}{OFF}"):
-        if folder == start or folder.startswith(start + "/"):
-            return folder[len(start) :] or "/"
+    start = f"/{name}"
+    if folder == start or folder.startswith(start + "/"):
+        return folder[len(start) :] or "/"
     return None
 
 
@@ -1294,7 +1291,7 @@ class Phone:
         """The VMs are what is in `/`. What is in a folder of a VM's, that VM says, and is turned on for it."""
         asleep = self._off | {uuid: vm.name for uuid, vm in self.vms.items() if vm.boots()}
         if folder == "/":
-            names = [vm.name for vm in self._ready()] + [name + OFF for name in asleep.values()]
+            names = [vm.name for vm in self._ready()] + list(asleep.values())
             self._reply(number, printed("".join(f"{name}/\n" for name in sorted(names))))
             return
         for uuid, name in asleep.items():

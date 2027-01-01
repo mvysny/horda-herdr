@@ -25,8 +25,9 @@ Works, on the owner's phone, 2026-12-29. Not tried there: a big one, 6 MB or mor
 
 ## Turning a VM on
 
-Not tried there yet (2027-01-01). Open one that is `(off)` in "Browse": how long does the app wait for its folders, and what does it show
-meanwhile, and after it gave up? Does a second tap work then, also if the phone was locked while the VM booted?
+Works, on the owner's iPhone, 2027-01-01: the app waits, and the VM's folders appear by themselves. What it shows meanwhile is a bug of its
+own (`R_herdr_mobile`). Not seen yet: how long it waits at most, and what it shows after it gave up. Does a second tap work then, also if
+the phone was locked while the VM booted?
 
 ## The week from 2026-12-28
 

@@ -466,7 +466,9 @@ def listed(phone: Phone, folder: Any) -> list[str]:
     return base64.b64decode(ran["stdout"]).decode().splitlines()
 
 
-def test_the_phone_browses_from_the_vms_to_their_folders(web: VM, other: VM, connect: Connect) -> None:
+def test_the_phone_browses_from_the_vms_to_their_folders(
+    web: VM, other: VM, host: Host, connect: Connect
+) -> None:
     (web.home / "my work/Žltý kôň").mkdir(parents=True)
     (web.home / "my work/notes.txt").touch()
     (other.home / "shop").mkdir()
@@ -479,16 +481,17 @@ def test_the_phone_browses_from_the_vms_to_their_folders(web: VM, other: VM, con
     started = phone.call("terminal.run", cwd=f"/web{web.home}/my work/Žltý kôň", argv=["sleep", "1000"])
     assert started["cwd"] == f"/web{web.home}/my work/Žltý kôň"
     other.shut_down()
-    phone.until(lambda: listed(phone, "/") == ["phone (off)/", "web/"])
+    host.until_logged("phone: runs no more")
+    assert listed(phone, "/") == ["phone/", "web/"]
 
 
 def test_a_folder_that_isnt_there_cant_be_browsed(web: VM, other: VM, host: Host, connect: Connect) -> None:
     other.shut_down()
     phone = connect()
     ls = {"argv": ["ls", "-1p"]}
-    assert listed(phone, "/") == ["phone (off)/", "web/"]
+    assert listed(phone, "/") == ["phone/", "web/"]
     assert refusal(phone, "machine.exec", **ls, cwd=f"/web{web.home}/gone") == "spawn_failed"
-    for nowhere in ("/etc", "/webs", "web", "/phone (off)x", "phone (off)", "", None, 5, ["/web"]):
+    for nowhere in ("/etc", "/webs", "web", "/phonex", "phone", "/phone (off)", "", None, 5, ["/web"]):
         assert refusal(phone, "machine.exec", **ls, cwd=nowhere) == "invalid_params"
     assert refusal(phone, "machine.exec", **ls) == "unknown_method"
     assert host.starts() == 0
@@ -500,15 +503,15 @@ def test_a_vm_that_is_off_is_turned_on_once_it_is_opened(
     (other.home / "shop").mkdir()
     other.shut_down()
     phone = connect()
-    assert listed(phone, "/") == ["phone (off)/", "web/"]
+    assert listed(phone, "/") == ["phone/", "web/"]
     assert "etc/" in listed(phone, "/web")
     assert host.starts() == 0
-    assert "etc/" in listed(phone, "/phone (off)")
+    assert "etc/" in listed(phone, "/phone")
     assert host.starts() == 1
     assert listed(phone, "/") == ["phone/", "web/"]
-    # The app goes on below the name that it was told.
-    shop = f"/phone (off){other.home}/shop"
-    assert "shop/" in listed(phone, f"/phone (off){other.home}") and listed(phone, shop) == []
+    # The app goes on below the folder that it opened.
+    shop = f"/phone{other.home}/shop"
+    assert "shop/" in listed(phone, f"/phone{other.home}") and listed(phone, shop) == []
     started = phone.call("terminal.run", cwd=shop, argv=["sleep", "1000"], name="agent")
     assert started["cwd"] == f"/phone{other.home}/shop"
     phone.write([space(shop, "mine", started["address"])], phone.layout()[1])
@@ -524,15 +527,15 @@ def test_a_vm_that_boots_is_waited_for(web: VM, other: VM, host: Host, connect: 
     web.run("shop", "build")
     phone = connect()
     first: list[list[str]] = []
-    taps = [threading.Thread(target=lambda: first.append(listed(phone, "/phone (off)"))) for _ in range(2)]
+    taps = [threading.Thread(target=lambda: first.append(listed(phone, "/phone"))) for _ in range(2)]
     for each in taps:
         each.start()
         time.sleep(0.1)  # the second while the Gateway still starts it
     threading.Timer(5, other.has_booted).start()
     assert phone.spaces() == {"shop (web)": ["build"]}
     host.until_logged("phone: .*isn't reached")
-    assert listed(phone, "/") == ["phone (off)/", "web/"]
-    assert "etc/" in listed(phone, "/phone (off)")
+    assert listed(phone, "/") == ["phone/", "web/"]
+    assert "etc/" in listed(phone, "/phone")
     for each in taps:
         each.join()
     assert ["etc/" in each for each in first] == [True, True]
@@ -544,20 +547,20 @@ def test_a_phone_that_comes_back_while_a_vm_boots_finds_it(
     other.shut_down()
     other.boots()
     phone = connect()
-    tap = threading.Thread(target=lambda: listed(phone, "/phone (off)"))
+    tap = threading.Thread(target=lambda: listed(phone, "/phone"))
     tap.start()
     host.until_logged("phone: .*isn't reached")
     again = connect()
     time.sleep(3)  # it has been tried by now
-    assert listed(again, "/") == ["phone (off)/", "web/"]
+    assert listed(again, "/") == ["phone/", "web/"]
     threading.Timer(3, other.has_booted).start()
-    assert "etc/" in listed(again, "/phone (off)")
+    assert "etc/" in listed(again, "/phone")
     assert listed(again, "/") == ["phone/", "web/"] and host.starts() == 1
     tap.join()
 
 
 @pytest.mark.parametrize("has_no_core", [True, False])
-def test_only_a_vm_that_is_off_or_boots_is_shown_as_off(
+def test_a_vm_that_runs_but_cant_be_reached_isnt_listed(
     web: VM, other: VM, host: Host, connect: Connect, has_no_core: bool
 ) -> None:
     if has_no_core:
@@ -568,7 +571,7 @@ def test_only_a_vm_that_is_off_or_boots_is_shown_as_off(
     assert listed(phone, "/") == ["web/"]
     other.shut_down()
     host.until_logged("phone: runs no more")
-    assert listed(phone, "/") == ["phone (off)/", "web/"]
+    assert listed(phone, "/") == ["phone/", "web/"]
     other.start()
     host.until_logged("(?s)phone: runs no more.*(no herdr-core answers there|isn't reached)")
     assert listed(phone, "/") == ["web/"]
@@ -587,7 +590,7 @@ def test_a_vm_that_cant_be_started_says_why(web: VM, other: VM, host: Host, conn
 
     def tap() -> None:
         with pytest.raises(Refusal) as refusal:
-            listed(phone, "/phone (off)")
+            listed(phone, "/phone")
         refused.append(refusal.value)
 
     taps = [threading.Thread(target=tap) for _ in range(2)]
@@ -599,9 +602,9 @@ def test_a_vm_that_cant_be_started_says_why(web: VM, other: VM, host: Host, conn
     words = "phone can't be turned on, the log on the host says why"
     assert [(each.kind, str(each)) for each in refused] == [("unavailable", words)] * 2
     host.until_logged("phone: can't be turned on: .*/var/lib/phone.qcow2")
-    assert listed(phone, "/") == ["phone (off)/", "web/"] and "etc/" in listed(phone, "/web")
+    assert listed(phone, "/") == ["phone/", "web/"] and "etc/" in listed(phone, "/web")
     host.gateway_is()
-    assert "etc/" in listed(phone, "/phone (off)")
+    assert "etc/" in listed(phone, "/phone")
 
 
 def test_a_vm_that_was_turned_on_and_has_no_core_isnt_waited_for_without_end(
@@ -611,7 +614,7 @@ def test_a_vm_that_was_turned_on_and_has_no_core_isnt_waited_for_without_end(
     other.core_is("")
     phone = connect()
     with pytest.raises(Refusal, match="phone isn't up yet, or has no herdr-core that answers"):
-        listed(phone, "/phone (off)")
+        listed(phone, "/phone")
     phone.until(lambda: listed(phone, "/") == ["web/"])
 
 
