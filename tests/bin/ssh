@@ -56,7 +56,10 @@ if verb == "report":
 if verb == "start":
     with open(host / "starts", "a") as file:
         file.write("x")
+    # Fails if it is being started already: the program does that one at a time.
+    (vms[rest] / "starting").touch(exist_ok=False)
     time.sleep(0.5)
+    (vms[rest] / "starting").unlink()
     if "cant_start" in told():
         print(json.dumps({"error": "LIBVIRT_ERROR", "message": told()["cant_start"]}))
         sys.exit(1)
@@ -69,6 +72,9 @@ uuid, _, command = rest.partition(" ")
 vm = vms[uuid]
 if (vm / "state").read_text() != "running":
     print(json.dumps({"error": "VM_NOT_RUNNING", "message": f"{vm.name} is off"}))
+    sys.exit(1)
+if (vm / "unreached").exists():
+    print(json.dumps({"error": (vm / "unreached").read_text(), "message": f"{vm.name} isn't reached"}))
     sys.exit(1)
 os.setpgid(0, 0)
 program = os.getpid()

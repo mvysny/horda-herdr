@@ -99,14 +99,10 @@ class VM:
 
     def core_is(self, script: str) -> None:
         """Puts this sh script in the place of its herdr-core; none, if it is empty."""
-        self.program.unlink(missing_ok=True)
+        self.program.unlink()
         if script:
             self.program.write_text(f"#!/bin/sh\n{script}\n")
             self.program.chmod(0o755)
-
-    def core_is_back(self) -> None:
-        self.program.unlink(missing_ok=True)
-        self.program.symlink_to(herdr_core())
 
     def core_goes_bad(self, how: str) -> None:
         """Puts one in the place of its herdr-core that misbehaves in this way of `bad_core.py`."""
@@ -118,6 +114,19 @@ class VM:
 
     def start(self) -> None:
         self._is("running")
+
+    def pause(self) -> None:
+        self._is("other")
+
+    def boots(self) -> None:
+        """From now on, the Gateway doesn't reach it while it runs, until `has_booted`."""
+        (self.folder / "unreached").write_text("VM_UNREACHABLE")
+
+    def has_booted(self) -> None:
+        (self.folder / "unreached").unlink()
+
+    def refuses_the_gateway(self) -> None:
+        (self.folder / "unreached").write_text("VM_REFUSED_LOGIN")
 
     def stop(self) -> None:
         """Ends its real core, if one runs, and all its terminals."""

@@ -34,9 +34,12 @@ The phone shows the terminals that herdr-core keeps in the VMs. They are started
 ## Turn a VM on
 
 In "New space", "Browse" has the VMs that are off too, as `web (off)`. Open one, and it is turned on; its folders are there once
-it has booted, which may take a minute. If the app doesn't wait that long, the VM boots all the same: open it again a little later. Only
-opening it turns it on, not the list. One that is still `(off)` after that may be booting; after two minutes, the
-[log](#see-what-it-did) says what is wrong.
+it has booted, which may take a minute. If the app doesn't wait that long, the VM boots all the same, and stays `(off)` in the list until
+then: open it again a little later. Only opening it turns it on, not the list. If it can't be turned on, the [log](#see-what-it-did) on the
+host says why.
+
+A VM that runs needs herdr-core to be listed. One where none answers disappears from the list, and so does one that can't be reached
+within two minutes; the log says what is wrong.
 
 The phone can't turn a VM off, but a terminal in it can, with `sudo poweroff`, if its user may do that.
 

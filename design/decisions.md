@@ -97,10 +97,14 @@ none is known. Why not a made-up terminal for each VM that is off, "press Enter 
 and each such VM would be a space, the clutter that `D_layout` got rid of.
 
 Why ` (off)` behind the name: else nobody would know that a tap turns something on. The app makes the folders below it from that name, so they
-mean the same VM once it is on, and never get into a VM's own layout.
+mean the same VM once it is on, and never get into a VM's own layout. One that boots keeps it until it is reached, which is as long as the
+Gateway says `VM_UNREACHABLE`: a phone that was locked meanwhile, and so is connected anew, has to find it again.
+
+Why does the phone not hear why a VM can't be turned on: those are libvirt's words, with files of the host's in them. The log has them.
 
 The price: a stray tap boots a VM, and whoever has the phone's key can start them all, which takes the host's memory. They have a shell in
-each that runs anyway. Why not turn one off as well: a terminal in it does that.
+each that runs anyway. And a VM that runs but can't be reached is shown as `(off)` too, for up to two minutes.
+Why not turn one off as well: a terminal in it does that.
 
 ## D_strict_with_vms — Why does one wrong word of a VM's end its connection, rather than be left out or passed on?
 

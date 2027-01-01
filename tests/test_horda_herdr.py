@@ -482,13 +482,16 @@ def test_the_phone_browses_from_the_vms_to_their_folders(web: VM, other: VM, con
     phone.until(lambda: listed(phone, "/") == ["phone (off)/", "web/"])
 
 
-def test_a_folder_that_isnt_there_cant_be_browsed(web: VM, connect: Connect) -> None:
+def test_a_folder_that_isnt_there_cant_be_browsed(web: VM, other: VM, host: Host, connect: Connect) -> None:
+    other.shut_down()
     phone = connect()
     ls = {"argv": ["ls", "-1p"]}
+    assert listed(phone, "/") == ["phone (off)/", "web/"]
     assert refusal(phone, "machine.exec", **ls, cwd=f"/web{web.home}/gone") == "spawn_failed"
-    for nowhere in ("/etc", "/webs", "web", "", None, 5, ["/web"]):
+    for nowhere in ("/etc", "/webs", "web", "/phone (off)x", "phone (off)", "", None, 5, ["/web"]):
         assert refusal(phone, "machine.exec", **ls, cwd=nowhere) == "invalid_params"
     assert refusal(phone, "machine.exec", **ls) == "unknown_method"
+    assert host.starts() == 0
 
 
 def test_a_vm_that_is_off_is_turned_on_once_it_is_opened(
@@ -515,11 +518,9 @@ def test_a_vm_that_is_off_is_turned_on_once_it_is_opened(
     assert host.starts() == 1
 
 
-def test_a_vm_that_boots_is_waited_for_and_started_once(
-    web: VM, other: VM, host: Host, connect: Connect
-) -> None:
+def test_a_vm_that_boots_is_waited_for(web: VM, other: VM, host: Host, connect: Connect) -> None:
     other.shut_down()
-    other.core_is("exit 1")
+    other.boots()
     web.run("shop", "build")
     phone = connect()
     first: list[list[str]] = []
@@ -527,24 +528,77 @@ def test_a_vm_that_boots_is_waited_for_and_started_once(
     for each in taps:
         each.start()
         time.sleep(0.1)  # the second while the Gateway still starts it
-    booted = threading.Timer(5, other.core_is_back)
-    booted.start()
+    threading.Timer(5, other.has_booted).start()
     assert phone.spaces() == {"shop (web)": ["build"]}
-    host.until_logged("phone: .*no herdr-core|phone: the connection ended")
+    host.until_logged("phone: .*isn't reached")
     assert listed(phone, "/") == ["phone (off)/", "web/"]
     assert "etc/" in listed(phone, "/phone (off)")
     for each in taps:
         each.join()
-    assert ["etc/" in each for each in first] == [True, True] and host.starts() == 1
+    assert ["etc/" in each for each in first] == [True, True]
+
+
+def test_a_phone_that_comes_back_while_a_vm_boots_finds_it(
+    web: VM, other: VM, host: Host, connect: Connect
+) -> None:
+    other.shut_down()
+    other.boots()
+    phone = connect()
+    tap = threading.Thread(target=lambda: listed(phone, "/phone (off)"))
+    tap.start()
+    host.until_logged("phone: .*isn't reached")
+    again = connect()
+    time.sleep(3)  # it has been tried by now
+    assert listed(again, "/") == ["phone (off)/", "web/"]
+    threading.Timer(3, other.has_booted).start()
+    assert "etc/" in listed(again, "/phone (off)")
+    assert listed(again, "/") == ["phone/", "web/"] and host.starts() == 1
+    tap.join()
+
+
+@pytest.mark.parametrize("has_no_core", [True, False])
+def test_only_a_vm_that_is_off_or_boots_is_shown_as_off(
+    web: VM, other: VM, host: Host, connect: Connect, has_no_core: bool
+) -> None:
+    if has_no_core:
+        other.core_is("")
+    else:
+        other.refuses_the_gateway()
+    phone = connect()
+    assert listed(phone, "/") == ["web/"]
+    other.shut_down()
+    host.until_logged("phone: runs no more")
+    assert listed(phone, "/") == ["phone (off)/", "web/"]
+    other.start()
+    host.until_logged("(?s)phone: runs no more.*(no herdr-core answers there|isn't reached)")
+    assert listed(phone, "/") == ["web/"]
+    other.pause()
+    host.until_logged("(?s)phone: runs no more.*phone: runs no more")
+    assert listed(phone, "/") == ["web/"]
+    assert refusal(phone, "machine.exec", argv=["ls", "-1p"], cwd="/phone") == "invalid_params"
+    assert host.starts() == 0
 
 
 def test_a_vm_that_cant_be_started_says_why(web: VM, other: VM, host: Host, connect: Connect) -> None:
     other.shut_down()
-    host.gateway_is(cant_start="cannot allocate memory")
+    host.gateway_is(cant_start="no file '/var/lib/phone.qcow2'")
     phone = connect()
-    with pytest.raises(Refusal, match="phone can't be turned on: cannot allocate memory") as refused:
-        listed(phone, "/phone (off)")
-    assert refused.value.kind == "unavailable"
+    refused: list[Refusal] = []
+
+    def tap() -> None:
+        with pytest.raises(Refusal) as refusal:
+            listed(phone, "/phone (off)")
+        refused.append(refusal.value)
+
+    taps = [threading.Thread(target=tap) for _ in range(2)]
+    for each in taps:
+        each.start()
+    for each in taps:
+        each.join(timeout=5)
+    # What the host said is for its log alone.
+    words = "phone can't be turned on, the log on the host says why"
+    assert [(each.kind, str(each)) for each in refused] == [("unavailable", words)] * 2
+    host.until_logged("phone: can't be turned on: .*/var/lib/phone.qcow2")
     assert listed(phone, "/") == ["phone (off)/", "web/"] and "etc/" in listed(phone, "/web")
     host.gateway_is()
     assert "etc/" in listed(phone, "/phone (off)")
@@ -556,7 +610,7 @@ def test_a_vm_that_was_turned_on_and_has_no_core_isnt_waited_for_without_end(
     other.shut_down()
     other.core_is("")
     phone = connect()
-    with pytest.raises(Refusal, match="no herdr-core answers in phone yet"):
+    with pytest.raises(Refusal, match="phone isn't up yet, or has no herdr-core that answers"):
         listed(phone, "/phone (off)")
     phone.until(lambda: listed(phone, "/") == ["web/"])
 

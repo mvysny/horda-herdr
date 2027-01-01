@@ -36,7 +36,7 @@ import syslog
 import time
 from asyncio import subprocess
 from asyncio.subprocess import Process
-from collections import deque
+from collections import defaultdict, deque
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from typing import Any, TypeGuard
 from uuid import UUID
@@ -91,7 +91,7 @@ MOST_MEMORY = 1 << 30
 CONNECT_SECONDS = 30
 """How long a VM has until it said hello."""
 BOOT_SECONDS = 120
-"""How long a VM that was turned on may take until its herdr-core answers."""
+"""How long a VM may take to boot, until its herdr-core answers."""
 ANSWER_SECONDS = 30
 WRITE_SECONDS = 5
 """How long it has to take its part of the layout, which the phone and the other VMs wait for."""
@@ -370,15 +370,23 @@ async def ask_gateway(
     )
 
 
+class NotGranted(ValueError):
+    """What the Gateway says instead of OK, with its constant for that."""
+
+    def __init__(self, gateway: Json) -> None:
+        super().__init__(str(gateway.get("message")))
+        self.code = gateway.get("error")
+
+
 @contextlib.asynccontextmanager
 async def granted(request: str) -> AsyncIterator[Process]:
-    """A request that the Gateway said OK to; ValueError, with its words, if it didn't. It ends with the block."""
+    """A request that the Gateway said OK to; NotGranted if it didn't. It ends with the block."""
     child = await ask_gateway(request, stdin=subprocess.PIPE)
     assert child.stdout
     try:
         gateway = parse(await child.stdout.readline() or b'{"message": "no answer"}')
         if gateway.get("ok") is not True:
-            raise ValueError(str(gateway.get("message")))
+            raise NotGranted(gateway)
         yield child
     finally:
         with contextlib.suppress(ProcessLookupError):
@@ -399,11 +407,13 @@ def folder_in(name: str, folder: str) -> str | None:
 class VM:
     """The herdr-core of one VM, as long as the host's reports say that the VM runs."""
 
-    def __init__(self, uuid: str, name: str, phone: "Phone", boots: bool) -> None:
+    def __init__(self, uuid: str, name: str, phone: "Phone") -> None:
         self.uuid = uuid
         self.name = name
         self.phone = phone
-        self._boots_until = time.monotonic() + BOOT_SECONDS if boots else 0.0
+        self._made = time.monotonic()
+        self._unreached = True
+        """Not tried yet, or the Gateway didn't reach it the last time."""
         number = int(uuid.replace("-", ""), 16)
         self.tag = "".join(_SYMBOLS[number // 30**place % 30] for place in range(_TAG))
         """Ends each id of this VM's terminals: the same in each connection, so that the phone knows
@@ -436,8 +446,8 @@ class VM:
         """How much the phone still takes, for each of the same."""
 
     def boots(self) -> bool:
-        """It came up just now, and its herdr-core may still be on its way."""
-        return not self.ready and time.monotonic() < self._boots_until
+        """It may still be booting, as far as anybody can tell who doesn't reach it."""
+        return not self.ready and self._unreached and time.monotonic() - self._made < BOOT_SECONDS
 
     # Between this core's words and the phone's.
 
@@ -477,18 +487,20 @@ class VM:
         delay = 2.0
         while True:
             began = time.monotonic()
-            why = "the connection ended"
+            why, unreached = "the connection ended", False
             try:
                 await self._session()
             except asyncio.IncompleteReadError:
                 pass
             except (OSError, ValueError) as e:
                 why = f"{type(e).__name__}: {str(e)[:200]!r}"
+                unreached = isinstance(e, NotGranted) and e.code == "VM_UNREACHABLE"
             except Exception as e:  # noqa: BLE001, whatever its words led to, it is this VM's alone
                 why = f"a bug: {fault(e)}"
             finally:
                 self._gone()
             log(f"{self.name}: {why}")
+            self._unreached = unreached
             soon = self.boots() or time.monotonic() - began > 60
             delay = 2.0 if soon else min(delay * 2, 60)
             await asyncio.sleep(delay)
@@ -867,8 +879,8 @@ class Phone:
         self._following: dict[str, asyncio.Task[None]] = {}
         self._off: dict[str, str] = {}
         """The names of the VMs that are off."""
-        self._turned_on: set[str] = set()
-        """Those that the Gateway is being asked to start."""
+        self._starting: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        """Held while the Gateway is asked to start that VM."""
         self._tasks: set[asyncio.Task[None]] = set()
         self._settled = asyncio.Event()
         self._reported = False
@@ -1006,7 +1018,7 @@ class Phone:
             del self.vms[uuid]
         for uuid, name in running.items():
             if uuid not in self.vms:
-                vm = VM(uuid, name, self, boots=self._reported)
+                vm = VM(uuid, name, self)
                 if any(each.tag == vm.tag for each in self.vms.values()):
                     log(f"{name}: left out, as its ids would be another VM's")
                     continue
@@ -1304,26 +1316,26 @@ class Phone:
         Should the app not wait for that, the VM comes up all the same, and the next tap finds it on."""
         try:
             async with asyncio.timeout(BOOT_SECONDS):
-                # Once, however often it is tapped: sshd limits the requests at once.
-                if uuid in self._off and uuid not in self._turned_on:
-                    log(f"{name}: the phone turns it on")
-                    self._turned_on.add(uuid)
-                    try:
+                # One at a time, and each tap hears how its own went. One that runs by now is no error.
+                async with self._starting[uuid]:
+                    if uuid in self._off:
+                        log(f"{name}: the phone turns it on")
                         async with granted(f"start {uuid}"):
                             pass
-                    finally:
-                        self._turned_on.discard(uuid)
                 while not ((vm := self.vms.get(uuid)) and vm.ready):
                     await asyncio.sleep(LOOK_SECONDS)
             self._list_folder(folder, number)
         except Refused as e:
             self._refuse(number, e.error)
         except TimeoutError:
-            log(f"{name}: has no herdr-core that answers, {BOOT_SECONDS} seconds after the phone opened it")
-            self._refuse(number, Refused("unavailable", f"no herdr-core answers in {name} yet").error)
+            why = f"{name} isn't up yet, or has no herdr-core that answers"
+            log(f"{why}, {BOOT_SECONDS} seconds after the phone opened it")
+            self._refuse(number, Refused("unavailable", why).error)
         except (OSError, ValueError) as e:
-            log(f"{name}: can't be turned on: {str(e)[:200]!r}")
-            self._refuse(number, Refused("unavailable", f"{name} can't be turned on: {str(e)[:200]}").error)
+            # libvirt's words have the host's folders in them, which are none of the phone's business.
+            log(f"{name}: can't be turned on: {str(e)[-200:]!r}")
+            why = f"{name} can't be turned on, the log on the host says why"
+            self._refuse(number, Refused("unavailable", why).error)
 
     def _run(self, params: Json, number: Any) -> None:
         vm, own = self._vm_of_folder(params.get("cwd"))
